@@ -41,6 +41,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Savings Plans are now covered by the duplicate-purchase check: a plan bought
+  minutes ago suppresses the same recommendation on a re-run or a replayed CSV
+  (EC2 Instance plans per instance family and region; the held plan's term and
+  payment are not compared). A Savings Plan recommendation's resource type is
+  now the plan type, or `EC2Instance:<family>`, and purchase IDs map the colon
+  to a dash. The CSV loader derives the resource type and region of every
+  Savings Plan row from its plan details, so older and hand-written files are
+  deduplicated too, and refuses an EC2 Instance row without an instance family.
+- A real run now stops after a purchase whose outcome is unknown (a 5xx, a
+  timeout or a lost response, so the commitment may exist): it audits the row, buys nothing else,
+  prints "Do not re-run until you have checked your account" and exits non-zero.
+  Previously it continued with the next row.
 - Bump Go to 1.26.10 to pick up the fix for GO-2026-6809 (crypto/x509), which `govulncheck` now reports against 1.26.9.
 - `--max-instances` drop summary: a zero-Count recommendation swept out by the
   `--min-count` floor no longer drives the tally negative (which panicked in
