@@ -231,6 +231,12 @@ func parseCSVRecord(record []string, colIdx map[string]int, need csvThresholdNee
 		return rec, err
 	}
 	rec.Details = details
+	// The live parser sets this on Savings Plans; the count and instance-limit
+	// filters key on it to keep a plan's placeholder Count of 1 out of the
+	// instance arithmetic.
+	if common.IsSavingsPlan(rec.Service) {
+		rec.CommitmentType = common.CommitmentSavingsPlan
+	}
 	stampSavingsPlanIdentity(&rec)
 
 	return rec, nil

@@ -41,6 +41,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- `--input-csv` Savings Plan rows are now recognized as Savings Plans:
+  `--min-count` no longer drops them as 1-instance reservations and
+  `--max-instances` no longer counts them against the instance budget. As a
+  result a Compute Savings Plan row is now kept by `--include-regions` (plans of
+  that type are region-agnostic, as on the live path); it was dropped before.
 - Savings Plans are now covered by the duplicate-purchase check: a plan bought
   minutes ago suppresses the same recommendation on a re-run or a replayed CSV
   (EC2 Instance plans per instance family and region; the held plan's term and

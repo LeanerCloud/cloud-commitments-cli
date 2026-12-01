@@ -5,6 +5,7 @@ import (
 
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/common"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestApplyFilters_SavingsPlansRegionFilters covers the CLI half of #1582.
@@ -171,4 +172,18 @@ func TestApplyFilters_SavingsPlansRegionsFlag(t *testing.T) {
 			assert.Equal(t, common.ServiceSavingsPlansCompute, got[1].Service)
 		}
 	})
+}
+
+// TestCSVSavingsPlanRegionFilter loads Savings Plan rows through the real
+// writer and loader: a Compute plan is region-agnostic and survives
+// --include-regions, an EC2 Instance plan in another region is dropped.
+func TestCSVSavingsPlanRegionFilter(t *testing.T) {
+	t.Parallel()
+	recs, err := loadRecommendationsFromCSV(writeTestRecommendationsCSV(t,
+		spCSV(t, spRecFixture("Compute", "", ""), spRecFixture("EC2Instance", "m5", "eu-west-1"))))
+	require.NoError(t, err)
+	cfg := Config{CSVInput: "in.csv", IncludeRegions: []string{"us-east-1"}}
+	got := applyFilters(recs, &cfg, nil, nil, "", common.NewDropSummary())
+	require.Len(t, got, 1)
+	assert.Equal(t, common.ServiceSavingsPlansCompute, got[0].Service)
 }

@@ -136,8 +136,9 @@ func shouldIncludePoolSize(rec *common.Recommendation, cfg *Config) bool {
 // Plans are fetched once, not per region (determineRegionsForService), so
 // --regions never reaches them through the fetch loop. An unknown region
 // does not match, so it is dropped rather than bought outside the scope.
-// In --input-csv mode, rows carry Provider (AWS) but no CommitmentType, so
-// EffectiveRegion reads Details.Region for --include/--exclude-regions.
+// In --input-csv mode the loader sets CommitmentType on Savings Plan rows, so
+// a Compute plan is region-agnostic and EC2 Instance plans are filtered on
+// Details.Region by --include/--exclude-regions.
 // --regions is not applied to CSV Savings Plans, which are used as supplied.
 func shouldIncludeRecommendationRegion(rec *common.Recommendation, cfg *Config) bool {
 	if awsprovider.IsRegionAgnostic(*rec) {
