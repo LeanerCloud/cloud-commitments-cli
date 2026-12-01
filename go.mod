@@ -7,7 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.21
 	github.com/aws/aws-sdk-go-v2/service/costexplorer v1.75.0
 	github.com/aws/aws-sdk-go-v2/service/ec2 v1.350.0
-	github.com/aws/aws-sdk-go-v2/service/elasticache v1.65.0 // indirect
+	github.com/aws/aws-sdk-go-v2/service/elasticache v1.66.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/memorydb v1.43.0 // indirect
 	github.com/aws/aws-sdk-go-v2/service/opensearch v1.88.1 // indirect
 	github.com/aws/aws-sdk-go-v2/service/rds v1.134.0
@@ -77,10 +77,10 @@ require (
 
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/authorization/armauthorization/v2 v2.2.0
-	github.com/LeanerCloud/cloud-commitments-go/pkg v0.0.0-20261124144854-e0d8a7e75d85
-	github.com/LeanerCloud/cloud-commitments-go/providers/aws v0.0.0-20261124144854-e0d8a7e75d85
-	github.com/LeanerCloud/cloud-commitments-go/providers/azure v0.0.0-20261124144854-e0d8a7e75d85
-	github.com/LeanerCloud/cloud-commitments-go/providers/gcp v0.0.0-20261124144854-e0d8a7e75d85
+	github.com/LeanerCloud/cloud-commitments-go/pkg v0.0.0-20261201021507-f4d3743da01a
+	github.com/LeanerCloud/cloud-commitments-go/providers/aws v0.0.0-20261201021507-f4d3743da01a
+	github.com/LeanerCloud/cloud-commitments-go/providers/azure v0.0.0-20261201021507-f4d3743da01a
+	github.com/LeanerCloud/cloud-commitments-go/providers/gcp v0.0.0-20261201021507-f4d3743da01a
 	github.com/aws/aws-sdk-go-v2/service/organizations v1.63.0
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.0
 	github.com/aws/aws-sdk-go-v2/service/sts v1.53.0
