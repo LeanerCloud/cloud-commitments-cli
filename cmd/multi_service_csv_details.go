@@ -2,6 +2,7 @@ package main
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/common"
 	"github.com/LeanerCloud/cloud-commitments-go/providers/aws/services/memorydb"
@@ -101,4 +102,31 @@ func csvSavingsPlanDetails(record []string, colIdx map[string]int) (common.Servi
 		return nil, err
 	}
 	return d, nil
+}
+
+// stampSavingsPlanIdentity derives the duplicate-check identity of a Savings
+// Plan row from what the purchase will actually buy, as the library's
+// recommendation parser does for a live one: ResourceType is the canonical plan
+// type of the row's service, plus ":<family>" for an EC2 Instance plan, and
+// Region is Details.Region for EC2 Instance plans and empty otherwise. It
+// overwrites whatever the file's ResourceType and Region columns say, so a
+// hand-written row or one from an older release is matched against held plans
+// the same way a fresh one is.
+func stampSavingsPlanIdentity(rec *common.Recommendation) {
+	d, ok := rec.Details.(*common.SavingsPlanDetails)
+	if !ok || d == nil {
+		return
+	}
+	planType, known := savingsplans.PlanTypeForServiceType(rec.Service)
+	if !known {
+		return
+	}
+	rec.ResourceType = string(planType)
+	rec.Region = ""
+	if rec.Service == common.ServiceSavingsPlansEC2Instance {
+		rec.Region = d.Region
+		if family := strings.TrimSpace(d.InstanceFamily); family != "" {
+			rec.ResourceType += ":" + family
+		}
+	}
 }

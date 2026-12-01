@@ -264,9 +264,6 @@ func TestValidatePurchasePreconditions(t *testing.T) {
 	ok := map[string]common.Recommendation{
 		"compute sp":      parserShapedSP(),
 		"ec2 instance sp": validEC2InstanceSP(),
-		"ec2 instance sp offering id no family": mut(validEC2InstanceSP(), func(r *common.Recommendation) {
-			r.Details = &common.SavingsPlanDetails{PlanType: "EC2Instance", HourlyCommitment: 1, Region: "eu-west-1", OfferingID: "o-1"}
-		}),
 		"compute sp no family": mut(parserShapedSP(), func(r *common.Recommendation) {
 			r.Details = &common.SavingsPlanDetails{PlanType: "Compute", HourlyCommitment: 1}
 		}),
@@ -285,6 +282,9 @@ func TestValidatePurchasePreconditions(t *testing.T) {
 		}),
 		"ec2 instance sp no region": mut(validEC2InstanceSP(), func(r *common.Recommendation) {
 			r.Details = &common.SavingsPlanDetails{PlanType: "EC2Instance", HourlyCommitment: 1, InstanceFamily: "m5"}
+		}),
+		"ec2 instance sp offering id no family": mut(validEC2InstanceSP(), func(r *common.Recommendation) {
+			r.Details = &common.SavingsPlanDetails{PlanType: "EC2Instance", HourlyCommitment: 1, Region: "eu-west-1", OfferingID: "o-1"}
 		}),
 		"ec2 instance sp no family no offering": mut(validEC2InstanceSP(), func(r *common.Recommendation) {
 			r.Details = &common.SavingsPlanDetails{PlanType: "EC2Instance", HourlyCommitment: 1, Region: "eu-west-1"}

@@ -80,12 +80,13 @@ func heldPlan(planType, family, region string) map[string]awsFixture {
 		planType, region, start.Format(time.RFC3339), start.AddDate(1, 0, 0).Format(time.RFC3339), fam)}}
 }
 
-func (s *awsFixtureStub) opCount(op string) int {
+// createCount is the number of CreateSavingsPlan calls the stub received.
+func (s *awsFixtureStub) createCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 0
 	for k, v := range s.received {
-		if strings.HasSuffix(k, " "+op) {
+		if strings.HasSuffix(k, " "+spCreateOp) {
 			n += v
 		}
 	}
@@ -117,7 +118,7 @@ func TestCSVReplay_SavingsPlans(t *testing.T) {
 			require.True(t, ok)
 			env := newCSVPurchaseEnvFor(t, spCSV(t, tt.row), spOfferingFixture(details.PlanType, details.InstanceFamily, details.Region))
 			env.run("report1.csv")
-			assert.Equal(t, 1, env.stub.opCount(spCreateOp), "run 1 buys the plan")
+			assert.Equal(t, 1, env.stub.createCount(), "run 1 buys the plan")
 
 			for k, v := range tt.held {
 				env.stub.fixtures[k] = v
@@ -125,7 +126,7 @@ func TestCSVReplay_SavingsPlans(t *testing.T) {
 			env.log.Reset()
 			env.run("report2.csv")
 
-			assert.Equal(t, 1+tt.rebuys, env.stub.opCount(spCreateOp), "run 2 purchases")
+			assert.Equal(t, 1+tt.rebuys, env.stub.createCount(), "run 2 purchases")
 			assert.Equal(t, tt.wantDedn, strings.Contains(env.log.String(), "instances → 0 instances"), "the dedup must be what removed the row")
 			assert.NotContains(t, env.log.String(), "Could not check for existing RIs")
 			assert.Zero(t, env.denyHits.Load())
@@ -151,4 +152,70 @@ func TestAdjustRecsForDuplicates_EC2InstanceFamilies(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{"EC2Instance:c5"}, types)
+}
+
+// olderSPCSV is spCSV as an older release wrote it: no ResourceType, and no
+// Region on an EC2 Instance row (its region lived in DetailsRegion only).
+func olderSPCSV(t *testing.T, rec common.Recommendation) string {
+	t.Helper()
+	rec.ResourceType = ""
+	rec.Region = ""
+	return spCSV(t, rec)
+}
+
+func TestLoadRecommendationsFromCSV_StampsSavingsPlanIdentity(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		row        common.Recommendation
+		wantType   string
+		wantRegion string
+	}{
+		{"compute", spRecFixture("Compute", "", ""), "Compute", ""},
+		{"compute ignores a DetailsRegion", func() common.Recommendation {
+			rec := spRecFixture("Compute", "", "")
+			rec.Details = &common.SavingsPlanDetails{PlanType: "Compute", HourlyCommitment: 2, Region: "eu-west-1"}
+			return rec
+		}(), "Compute", ""},
+		{"ec2 instance carries family and region", spRecFixture("EC2Instance", "m5", "eu-west-1"), "EC2Instance:m5", "eu-west-1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recs, err := loadRecommendationsFromCSV(writeTestRecommendationsCSV(t, olderSPCSV(t, tt.row)))
+			require.NoError(t, err)
+			require.Len(t, recs, 1)
+			assert.Equal(t, tt.wantType, recs[0].ResourceType)
+			assert.Equal(t, tt.wantRegion, recs[0].Region)
+		})
+	}
+}
+
+func TestLoadRecommendationsFromCSV_KeepsWrittenSavingsPlanIdentity(t *testing.T) {
+	t.Parallel()
+	row := spRecFixture("EC2Instance", "m5", "eu-west-1")
+	recs, err := loadRecommendationsFromCSV(writeTestRecommendationsCSV(t, spCSV(t, row)))
+	require.NoError(t, err)
+	require.Len(t, recs, 1)
+	assert.Equal(t, "EC2Instance:m5", recs[0].ResourceType)
+	assert.Equal(t, "eu-west-1", recs[0].Region)
+}
+
+// A CSV written before the library set the identity must be deduplicated too.
+func TestCSVReplay_SavingsPlansOlderCSV(t *testing.T) {
+	for _, row := range []common.Recommendation{spRecFixture("Compute", "", ""), spRecFixture("EC2Instance", "m5", "eu-west-1")} {
+		details, ok := row.Details.(*common.SavingsPlanDetails)
+		require.True(t, ok)
+		t.Run(details.PlanType, func(t *testing.T) {
+			env := newCSVPurchaseEnvFor(t, olderSPCSV(t, row), spOfferingFixture(details.PlanType, details.InstanceFamily, details.Region))
+			env.run("report1.csv")
+			require.Equal(t, 1, env.stub.createCount())
+
+			family := details.InstanceFamily
+			for k, v := range heldPlan(details.PlanType, family, details.Region) {
+				env.stub.fixtures[k] = v
+			}
+			env.run("report2.csv")
+			assert.Equal(t, 1, env.stub.createCount(), "the replayed older file must not buy again")
+		})
+	}
 }

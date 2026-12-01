@@ -189,15 +189,16 @@ func validateSavingsPlanPreconditions(rec common.Recommendation) error {
 	return nil
 }
 
-// validateEC2InstanceSPOffering mirrors the library's offering lookup: an
-// explicit offering ID skips it, otherwise it needs the region and family to
-// pick exactly one offering.
+// validateEC2InstanceSPOffering mirrors the library's offering lookup, which
+// needs the region, and adds the family: the duplicate check keys an EC2
+// Instance plan on its family, so a row without one could not be matched
+// against a held plan even when an offering ID would let the purchase proceed.
 func validateEC2InstanceSPOffering(d *common.SavingsPlanDetails) error {
 	if d.Region == "" {
 		return fmt.Errorf("EC2 Instance Savings Plan needs a region to pick the offering")
 	}
-	if d.OfferingID == "" && strings.TrimSpace(d.InstanceFamily) == "" {
-		return fmt.Errorf("EC2 Instance Savings Plan needs an instance family or an offering ID to pick the offering")
+	if strings.TrimSpace(d.InstanceFamily) == "" {
+		return fmt.Errorf("EC2 Instance Savings Plan needs an instance family: without it the duplicate check cannot tell whether the plan is already held, so add the InstanceFamily column value")
 	}
 	return nil
 }

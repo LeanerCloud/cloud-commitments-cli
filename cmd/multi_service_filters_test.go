@@ -203,7 +203,7 @@ savings-plans-ec2instance,,,1,1yr,no-upfront,EC2Instance,1.5,m5,us-east-1
 }
 
 // TestApplyFilters_SavingsPlansIncludeRegionsCSVMode pins that a CSV Savings
-// Plan row with an empty Region is matched by --include/--exclude-regions on
+// Plan row is matched by --include/--exclude-regions on
 // its plan region (Details.Region), as on the main path, while --regions alone
 // still leaves it alone (#2228).
 func TestApplyFilters_SavingsPlansIncludeRegionsCSVMode(t *testing.T) {
@@ -216,7 +216,7 @@ savings-plans-ec2instance,,,1,1yr,no-upfront,EC2Instance,1.5,m5,us-east-1
 	recs, err := loadRecommendationsFromCSV(csvPath)
 	require.NoError(t, err)
 	require.Len(t, recs, 1)
-	require.Empty(t, recs[0].Region)
+	require.Equal(t, "us-east-1", recs[0].Region, "the loader stamps the plan region on an EC2 Instance row")
 
 	tests := []struct {
 		name string

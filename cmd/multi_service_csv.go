@@ -231,6 +231,7 @@ func parseCSVRecord(record []string, colIdx map[string]int, need csvThresholdNee
 		return rec, err
 	}
 	rec.Details = details
+	stampSavingsPlanIdentity(&rec)
 
 	return rec, nil
 }
