@@ -11,7 +11,8 @@ import (
 )
 
 // executePurchasePipeline purchases each rec in the passed list (or dry-runs) and writes audit records.
-// It stops at the first audit failure on a real run and returns errAuditTrailLost.
+// It stops at the first audit failure on a real run and returns errAuditTrailLost,
+// and at the first purchase with an unknown outcome (see unknownOutcomeStop).
 func executePurchasePipeline(ctx context.Context, awsCfg aws.Config, recs []common.Recommendation, isDryRun bool, runID string, cfg Config) ([]common.PurchaseResult, error) {
 	results := make([]common.PurchaseResult, 0, len(recs))
 	for i := range recs {
@@ -30,6 +31,9 @@ func executePurchasePipeline(ctx context.Context, awsCfg aws.Config, recs []comm
 		result, status := purchaseSingleRec(context.WithoutCancel(ctx), awsCfg, rec, i+1, isDryRun, cfg)
 		results = append(results, result)
 		if err := writePurchaseAuditRecord(runID, rec, result, status, isDryRun, cfg.AuditLog); err != nil {
+			return results, err
+		}
+		if err := unknownOutcomeStop(result); err != nil {
 			return results, err
 		}
 		if !isDryRun && i < len(recs)-1 {

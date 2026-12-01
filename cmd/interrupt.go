@@ -71,6 +71,26 @@ func auditStopMessage(attempted, total int, results []common.PurchaseResult, cau
 	return fmt.Sprintf("\n❌ Audit record missing or not durable: stopping. %d of %d recommendation(s) attempted, the rest were not purchased; %s. Verify in AWS before re-running, a re-run may buy again. Cause: %v\n", attempted, total, last, cause)
 }
 
+// unknownOutcomeStop returns the error that stops a run after a purchase
+// whose outcome is unknown: the request may have reached AWS and the commitment
+// may exist, and the CLI sends no client token, so continuing or re-running
+// could buy it again. It wraps the library's error so errors.Is still matches.
+func unknownOutcomeStop(result common.PurchaseResult) error {
+	if !errors.Is(result.Error, common.ErrOutcomeUnknown) {
+		return nil
+	}
+	return fmt.Errorf("stopping after %s %s: %w", result.Recommendation.Service, result.Recommendation.ResourceType, result.Error)
+}
+
+// stopMessage tells the operator why a run stopped early: an unknown purchase
+// outcome, otherwise a lost audit trail.
+func stopMessage(attempted, total int, results []common.PurchaseResult, cause error) string {
+	if !errors.Is(cause, common.ErrOutcomeUnknown) {
+		return auditStopMessage(attempted, total, results, cause)
+	}
+	return fmt.Sprintf("\n❌ Do not re-run until you have checked your account: the outcome of the last purchase is unknown, so the commitment may exist and a re-run would buy it again. Stopped after %d of %d recommendation(s); the rest were not purchased. Look for a commitment started in the last few minutes in your account, then buy only what is missing. Cause: %v\n", attempted, total, cause)
+}
+
 func unverifiedPurchaseLine(r common.PurchaseResult) string {
 	return fmt.Sprintf("purchase of %s %s errored (%v): verify in AWS before re-running", r.Recommendation.Service, r.Recommendation.ResourceType, r.Error)
 }

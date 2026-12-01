@@ -264,7 +264,7 @@ func executeAndReport(ctx context.Context, awsCfg aws.Config, passed []common.Re
 		printInterruptedSummary(len(allResults), len(passed), allResults, isDryRun)
 	}
 	if auditErr != nil {
-		AppLogger.Print(auditStopMessage(len(allResults), len(passed), allResults, auditErr))
+		AppLogger.Print(stopMessage(len(allResults), len(passed), allResults, auditErr))
 	}
 	return errors.Join(auditErr, purchaseFailureError(allResults, isDryRun))
 }

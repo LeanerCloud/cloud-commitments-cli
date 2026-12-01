@@ -116,7 +116,7 @@ func runToolFromCSV(ctx context.Context, cfg Config) error {
 
 // runCSVPurchases groups the confirmed CSV rows by service and region, buys
 // them, and writes the report and summary for whatever ran. A non-nil error
-// is errAuditTrailLost and/or errPurchasesFailed.
+// is errAuditTrailLost, an unknown purchase outcome and/or errPurchasesFailed.
 func runCSVPurchases(ctx context.Context, awsCfg aws.Config, recs []common.Recommendation, isDryRun bool, cfg Config, runID string) error {
 	// Purchase IDs label the sizing via cfg.Coverage (effectiveSizingPct);
 	// pin it to the coverage the CSV sizing used so the label cannot drift (#2248).
@@ -138,7 +138,7 @@ func runCSVPurchases(ctx context.Context, awsCfg aws.Config, recs []common.Recom
 	// allAdjustedRecs accumulates post-dedup recommendations so the final summary
 	// reflects what was actually processed rather than the pre-dedup input slice.
 	allAdjustedRecs := make([]common.Recommendation, 0)
-	var auditErr error // errAuditTrailLost: set by a region, stops the service loop too
+	var auditErr error // errAuditTrailLost or an unknown purchase outcome: set by a region, stops the service loop too
 
 	for service, regionRecs := range recsByServiceRegion {
 		if stopRequested(ctx) {
@@ -179,7 +179,7 @@ func runCSVPurchases(ctx context.Context, awsCfg aws.Config, recs []common.Recom
 		printInterruptedSummary(len(allResults), len(recs), allResults, isDryRun)
 	}
 	if auditErr != nil {
-		AppLogger.Print(auditStopMessage(len(allResults), len(recs), allResults, auditErr))
+		AppLogger.Print(stopMessage(len(allResults), len(recs), allResults, auditErr))
 	}
 	return errors.Join(auditErr, purchaseFailureError(allResults, isDryRun))
 }
@@ -345,6 +345,9 @@ func processPurchaseLoop(ctx context.Context, recs []common.Recommendation, regi
 		if auditErr != nil {
 			return results, auditErr
 		}
+		if stopErr := unknownOutcomeStop(result); stopErr != nil {
+			return results, stopErr
+		}
 
 		// Rate-limit delay between real purchases; returns at once on Ctrl-C.
 		if attempted && j < len(recs)-1 {
@@ -382,8 +385,8 @@ func logPurchaseOutcome(result common.PurchaseResult) {
 }
 
 // processCSVService runs every region of one service. A non-nil error is
-// errAuditTrailLost: the partial results are still returned, and the caller
-// stops the service loop as well.
+// errAuditTrailLost or an unknown purchase outcome: the partial results are
+// still returned, and the caller stops the service loop as well.
 func processCSVService(ctx context.Context, awsCfg aws.Config, service common.ServiceType, regionRecs map[string][]common.Recommendation, isDryRun bool, cfg Config, runID string) (serviceRecs []common.Recommendation, serviceResults []common.PurchaseResult, auditErr error) {
 	for region, recs := range regionRecs {
 		if stopRequested(ctx) {
