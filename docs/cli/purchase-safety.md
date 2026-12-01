@@ -42,7 +42,7 @@ cudly --input-csv recs.csv --purchase
 
 ## Confirmation prompt
 
-When running in purchase mode (`isDryRun=false`) at a terminal, cudly prints the total instance count and estimated monthly savings and prompts once before executing purchases. Enter `yes` or `y` to proceed; any other answer or an input error cancels the entire run. Input is case-insensitive. There is no flag to skip confirmation.
+When running in purchase mode (`isDryRun=false`) at a terminal, cudly prints the recommendation table, then a summary (row count, paying account, total upfront and recurring monthly cost per currency, Savings Plan hourly commitment, term and payment mix, estimated monthly savings) and prompts. The summary flags amounts the input does not carry, such as upfront or monthly cost on a CSV row, as unknown instead of zero. The table's Est.Cost column is not reliable for CSV rows, which show $0.00 there. It prompts once, before executing purchases. Enter `yes` or `y` to proceed; any other answer or an input error cancels the entire run. Input is case-insensitive. There is no flag to skip confirmation.
 
 Dry runs never prompt. A purchase run with nonterminal stdin is canceled, so piping `yes` into the command does not authorize a purchase.
 

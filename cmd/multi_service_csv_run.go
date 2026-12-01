@@ -8,6 +8,8 @@ import (
 
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/common"
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/provider"
+	"github.com/LeanerCloud/cloud-commitments-go/pkg/reporter"
+	"github.com/LeanerCloud/cloud-commitments-go/pkg/scorer"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/google/uuid"
 )
@@ -24,8 +26,8 @@ func runCSVPathOrFatal(ctx context.Context, cfg Config) {
 
 // prepareCSVPurchaseRun validates and loads everything runToolFromCSV needs
 // before the per-service purchase loop: the audit log writability, the CSV
-// file, filtering/sizing, the single run-wide purchase confirmation, and the
-// AWS config. Extracted to keep runToolFromCSV under the project's gocyclo
+// file, filtering/sizing, the AWS config and caller account, the recommendation
+// table, and the single run-wide purchase confirmation. Extracted to keep runToolFromCSV under the project's gocyclo
 // budget.
 //
 // The audit-log check runs first and before any cloud API call, matching the
@@ -41,42 +43,48 @@ func runCSVPathOrFatal(ctx context.Context, cfg Config) {
 //
 // A nil recs with a nil error means there is nothing to do (already logged):
 // filtering left no recommendations, or the user declined the confirmation.
-func prepareCSVPurchaseRun(ctx context.Context, cfg Config, csvModeCoverage float64, isDryRun bool) (recs []common.Recommendation, awsCfg aws.Config, runID string, err error) {
+func prepareCSVPurchaseRun(ctx context.Context, cfg Config, csvModeCoverage float64, isDryRun bool) (recs []common.Recommendation, awsCfg aws.Config, outCfg Config, runID string, err error) {
 	if err = CheckAuditLogWritable(cfg.AuditLog); err != nil {
-		return nil, aws.Config{}, "", fmt.Errorf("cannot write audit log: %w", err)
+		return nil, aws.Config{}, cfg, "", fmt.Errorf("cannot write audit log: %w", err)
 	}
 
 	AppLogger.Printf("📄 Reading recommendations from CSV: %s\n", cfg.CSVInput)
 	recs, err = loadCSVRecommendations(cfg.CSVInput, csvThresholdNeedsFor(cfg))
 	if err != nil {
-		return nil, aws.Config{}, "", fmt.Errorf("failed to read CSV file: %w", err)
+		return nil, aws.Config{}, cfg, "", fmt.Errorf("failed to read CSV file: %w", err)
 	}
 	AppLogger.Printf("✅ Loaded %d recommendations from CSV\n", len(recs))
 
 	err = rejectDuplicateSavingsPlanRows(recs)
 	if err != nil {
-		return nil, aws.Config{}, "", err
+		return nil, aws.Config{}, cfg, "", err
 	}
 
 	recs, err = filterAndAdjustRecommendations(ctx, recs, csvModeCoverage, cfg)
 	if err != nil {
-		return nil, aws.Config{}, "", err
+		return nil, aws.Config{}, cfg, "", err
 	}
 	if len(recs) == 0 {
 		AppLogger.Println("⚠️  No recommendations to process after filtering")
-		return nil, aws.Config{}, "", nil
-	}
-	if !confirmPurchaseRun(recs, isDryRun) {
-		AppLogger.Printf("\n❌ Purchase canceled.\n")
-		return nil, aws.Config{}, "", nil
+		return nil, aws.Config{}, cfg, "", nil
 	}
 
 	awsCfg, err = loadAWSConfig(ctx, cfg)
 	if err != nil {
-		return nil, aws.Config{}, "", fmt.Errorf("failed to load AWS config: %w", err)
+		return nil, aws.Config{}, cfg, "", fmt.Errorf("failed to load AWS config: %w", err)
+	}
+	// The paying account is shown in the prompt, so resolve it first.
+	cfg, err = withCallerAccount(ctx, awsCfg, cfg)
+	if err != nil {
+		return nil, aws.Config{}, cfg, "", err
+	}
+	fmt.Print(reporter.RenderTable(scorer.ScoredResult{Passed: recs}))
+	if !confirmPurchaseRun(recs, isDryRun, cfg.CallerAccountID) {
+		AppLogger.Printf("\n❌ Purchase canceled.\n")
+		return nil, aws.Config{}, cfg, "", nil
 	}
 
-	return recs, awsCfg, uuid.New().String(), nil
+	return recs, awsCfg, cfg, uuid.New().String(), nil
 }
 
 // runToolFromCSV processes recommendations from a CSV input file.
@@ -95,7 +103,7 @@ func runToolFromCSV(ctx context.Context, cfg Config) error {
 
 	csvModeCoverage := determineCSVCoverage(cfg)
 
-	recs, awsCfg, runID, err := prepareCSVPurchaseRun(ctx, cfg, csvModeCoverage, isDryRun)
+	recs, awsCfg, cfg, runID, err := prepareCSVPurchaseRun(ctx, cfg, csvModeCoverage, isDryRun)
 	if err != nil {
 		return err
 	}
@@ -103,10 +111,6 @@ func runToolFromCSV(ctx context.Context, cfg Config) error {
 		return nil
 	}
 
-	cfg, err = withCallerAccount(ctx, awsCfg, cfg)
-	if err != nil {
-		return err
-	}
 	return runCSVPurchases(ctx, awsCfg, recs, isDryRun, cfg, runID)
 }
 

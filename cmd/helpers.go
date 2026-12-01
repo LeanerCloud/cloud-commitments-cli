@@ -368,14 +368,14 @@ func dataWarehouseDetails(d common.ServiceDetails) (cp common.DataWarehouseDetai
 	return cp, false, false
 }
 
-// ConfirmPurchase requires terminal input; totalSavings is monthly savings, not purchase cost.
-func ConfirmPurchase(totalInstances int, totalSavings float64) bool {
+// ConfirmPurchase requires terminal input and shows the given purchaseRunSummary.
+func ConfirmPurchase(summary string) bool {
 	if !term.IsTerminal(int(os.Stdin.Fd())) { //nolint:gosec // G115: uintptr->int for file descriptor; FD values are always small positive integers
 		log.Printf("stdin is not a terminal; interactive confirmation is required, skipping purchase")
 		return false
 	}
 
-	fmt.Printf("\n⚠️  About to purchase %d instances with estimated monthly savings: $%.2f\n", totalInstances, totalSavings)
+	fmt.Printf("\n⚠️  %s", summary)
 	fmt.Print("Do you want to proceed? (yes/no): ")
 
 	reader := bufio.NewReader(os.Stdin)

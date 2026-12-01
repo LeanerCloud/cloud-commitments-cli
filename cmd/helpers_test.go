@@ -399,7 +399,7 @@ func TestConfirmPurchaseRejectsNonterminalInput(t *testing.T) {
 	for _, input := range []string{"yes\n", "y\n", "YES\n", "no\n", ""} {
 		t.Run(input, func(t *testing.T) {
 			setConfirmationStdin(t, input)
-			assert.False(t, ConfirmPurchase(5, 125))
+			assert.False(t, ConfirmPurchase("summary"))
 		})
 	}
 }

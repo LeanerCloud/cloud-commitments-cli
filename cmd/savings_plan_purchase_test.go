@@ -94,7 +94,7 @@ func TestPrepareCSVPurchaseRun_DuplicateSavingsPlanRowsRejectedBeforeConfirmatio
 	require.NoError(t, os.WriteFile(csvPath, []byte(content), 0o600))
 
 	for _, dry := range []bool{true, false} {
-		_, _, _, err := prepareCSVPurchaseRun(context.Background(), Config{CSVInput: csvPath, AuditLog: filepath.Join(t.TempDir(), "audit.jsonl")}, 100, dry)
+		_, _, _, _, err := prepareCSVPurchaseRun(context.Background(), Config{CSVInput: csvPath, AuditLog: filepath.Join(t.TempDir(), "audit.jsonl")}, 100, dry)
 		require.Error(t, err, "dryRun=%v", dry)
 		assert.Contains(t, err.Error(), "duplicate Savings Plan rows")
 	}

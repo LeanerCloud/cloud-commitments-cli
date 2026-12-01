@@ -170,13 +170,3 @@ func reportInstanceLimit(before, after []common.Recommendation, belowMinCount, t
 	AppLogger.Printf("   Proceeding with %d instances across %d recommendations (%d reduced, %d dropped).\n",
 		CalculateTotalInstances(after), len(after), reduced, dropped)
 }
-
-// sumPassedRecs returns total instance count and total estimated savings for passed recs.
-func sumPassedRecs(recs []common.Recommendation) (total int, totalSavings float64) {
-	for _rvc := range recs {
-		r := recs[_rvc]
-		total += r.Count
-		totalSavings += r.EstimatedSavings
-	}
-	return
-}

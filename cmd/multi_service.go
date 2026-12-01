@@ -244,7 +244,7 @@ func runPurchaseAndReport(ctx context.Context, awsCfg aws.Config, scoredResult s
 	if err != nil {
 		return err
 	}
-	if !confirmPurchaseRun(scoredResult.Passed, isDryRun) {
+	if !confirmPurchaseRun(scoredResult.Passed, isDryRun, cfg.CallerAccountID) {
 		printDropSummary(drops)
 		AppLogger.Printf("\n❌ Purchase canceled.\n")
 		return nil
@@ -276,12 +276,11 @@ func executeAndReport(ctx context.Context, awsCfg aws.Config, passed []common.Re
 // and the --input-csv path (runToolFromCSV) so both entry points show the
 // operator the total they are actually authorizing and require exactly one
 // confirmation per invocation.
-func confirmPurchaseRun(recs []common.Recommendation, isDryRun bool) bool {
+func confirmPurchaseRun(recs []common.Recommendation, isDryRun bool, account string) bool {
 	if isDryRun {
 		return true
 	}
-	totalInstances, totalSavings := sumPassedRecs(recs)
-	return ConfirmPurchase(totalInstances, totalSavings)
+	return ConfirmPurchase(purchaseRunSummary(recs, account))
 }
 
 // writeReportAndSummary writes the CSV report and prints the final summary.

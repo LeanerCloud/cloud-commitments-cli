@@ -57,7 +57,7 @@ func TestPrepareCSVPurchaseRun_CanceledContextStopsBeforeConfirmationAndPurchase
 	cfg := Config{CSVInput: csvPath, AuditLog: filepath.Join(dir, "audit.jsonl")}
 
 	for _, dry := range []bool{true, false} {
-		recs, _, _, err := prepareCSVPurchaseRun(canceledCtx(), cfg, 100, dry)
+		recs, _, _, _, err := prepareCSVPurchaseRun(canceledCtx(), cfg, 100, dry)
 		require.ErrorIs(t, err, context.Canceled, "dryRun=%v", dry)
 		assert.Empty(t, recs)
 	}
