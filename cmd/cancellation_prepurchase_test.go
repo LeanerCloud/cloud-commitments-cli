@@ -211,7 +211,7 @@ func TestCheckDuplicatesForCSVRegion_InterruptedCheckStopsEvenOnDryRun(t *testin
 	client := &MockServiceClient{}
 	client.On("GetExistingCommitments", mock.Anything).Return([]common.Commitment(nil), context.Canceled).Run(func(mock.Arguments) { cancel() })
 
-	got, ok := checkDuplicatesForCSVRegion(ctx, []common.Recommendation{{ResourceType: "db.t3.small", Count: 5}}, client, common.ServiceRDS, "us-east-1", true)
+	got, ok, _ := checkDuplicatesForCSVRegion(ctx, []common.Recommendation{{ResourceType: "db.t3.small", Count: 5}}, client, common.ServiceRDS, "us-east-1", true)
 
 	assert.False(t, ok, "a dry run used to continue with un-deduplicated counts")
 	assert.Nil(t, got)

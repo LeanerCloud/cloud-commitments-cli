@@ -41,6 +41,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- An `--input-csv` `--purchase` run that refuses rows (a failed duplicate check
+  or a blank region) now reports and audits every refused row as a failure and
+  exits non-zero, instead of exiting 0 with no report or audit row.
 - `--input-csv` Savings Plan rows are now recognized as Savings Plans:
   `--min-count` no longer drops them as 1-instance reservations and
   `--max-instances` no longer counts them against the instance budget. As a

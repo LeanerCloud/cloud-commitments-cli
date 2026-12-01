@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -285,6 +286,8 @@ func TestCSVReplay_SecondRunBuysNothing(t *testing.T) {
 				env.stub.fixtures[k] = v
 			}
 			env.log.Reset()
+			// A refused run must exit non-zero, like any run with a failed row.
+			env.expectPurchaseFailure = tt.wantRefused
 			env.run("report2.csv")
 
 			want := firstRunRequests(1+tt.rdsBuys, 1+tt.cacheBuys)
@@ -303,14 +306,24 @@ func TestCSVReplay_SecondRunBuysNothing(t *testing.T) {
 				assert.NotContains(t, logText, "Adjusted recommendations")
 			}
 			rows := tt.rdsBuys + tt.cacheBuys
-			if rows == 0 {
+			if tt.wantRefused {
+				// Refused rows are reported and audited as failures, not dropped silently.
+				rep := env.report(t, "report2.csv")
+				assert.Equal(t, []string{"false", "false"}, rep["Success"])
+				for _, e := range rep["Error"] {
+					assert.Contains(t, e, "duplicate check failed")
+				}
+				assert.Equal(t, []string{"success", "success", "error", "error"}, env.auditStatuses(t))
+			} else if rows == 0 {
 				// Fully covered rows never reach the loop, so no report and no audit row.
 				_, err := os.Stat(filepath.Join(env.dir, "report2.csv"))
 				assert.ErrorIs(t, err, os.ErrNotExist)
 			} else {
 				assert.Equal(t, slices.Repeat([]string{"true"}, rows), env.report(t, "report2.csv")["Success"])
 			}
-			assert.Len(t, env.auditStatuses(t), 2+rows)
+			if !tt.wantRefused {
+				assert.Len(t, env.auditStatuses(t), 2+rows)
+			}
 			assert.Zero(t, env.denyHits.Load())
 		})
 	}
@@ -423,4 +436,25 @@ func TestCSVRealPurchase_IDLabelsAppliedCoverage(t *testing.T) {
 			assert.Contains(t, env.purchaseForm(t, rdsHost+" "+rdsPurchase).Get("ReservedDBInstanceId"), tt.want)
 		})
 	}
+}
+
+func TestCSVRealPurchase_BlankRegionRowIsRefusedNotDropped(t *testing.T) {
+	env := newCSVPurchaseEnvFor(t, "Service,Region,ResourceType,Engine,Deployment,Count,Term,PaymentOption\nrds,,db.t3.small,postgres,single-az,2,1yr,all-upfront\n", rdsFixtures())
+	env.expectPurchaseFailure = true
+	env.run("report1.csv")
+
+	rep := env.report(t, "report1.csv")
+	assert.Equal(t, []string{"false"}, rep["Success"])
+	assert.Contains(t, rep["Error"][0], "has no region")
+	assert.Equal(t, []string{"error"}, env.auditStatuses(t))
+	env.stub.requireRequests(t, map[string]int{})
+	assert.Zero(t, env.denyHits.Load())
+}
+
+func TestCSVRealPurchase_RefusedRowsStopOnLostAuditTrail(t *testing.T) {
+	failAuditWrites(t)
+	recs := []common.Recommendation{{Service: common.ServiceRDS, ResourceType: "a"}, {Service: common.ServiceRDS, ResourceType: "b"}}
+	results, err := refuseRegionRows(recs, errors.New("cause"), "run-1", Config{AuditLog: filepath.Join(t.TempDir(), "audit.jsonl")})
+	require.ErrorIs(t, err, errAuditTrailLost)
+	assert.Len(t, results, 1)
 }

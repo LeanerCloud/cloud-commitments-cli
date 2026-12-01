@@ -188,20 +188,27 @@ func runCSVPurchases(ctx context.Context, awsCfg aws.Config, recs []common.Recom
 // the --input-csv purchase loop: builds the regional service client, runs
 // the duplicate check, applies the --min-count floor to whatever the
 // deduction left, and executes the purchase loop. ok=false means there is
-// nothing to add for this region (no service client yet, or the duplicate
-// check refused it) and the caller should move on to the next region.
+// nothing to add for this region (an interrupt, a dry run that cannot
+// target the region, or no service client yet) and the caller should move on.
+// On a real run a region that cannot be bought (blank region, failed
+// duplicate check) returns ok=true with its rows as failed, audited results.
 // Extracted out of runToolFromCSV to keep it under the project's gocyclo
 // budget.
 func processCSVRegionPurchases(ctx context.Context, awsCfg aws.Config, service common.ServiceType, region string, recs []common.Recommendation, isDryRun bool, cfg Config, runID string) (processedRecs []common.Recommendation, results []common.PurchaseResult, ok bool, auditErr error) {
 	clientRegion, err := clientRegionFor(service, region)
 	if err != nil {
 		AppLogger.Printf("  ❌ Cannot purchase %d %s recommendation(s) from the CSV: %v\n", len(recs), getServiceDisplayName(service), err)
-		return nil, nil, false, nil
+		if isDryRun {
+			return nil, nil, false, nil
+		}
+		results, auditErr = refuseRegionRows(recs, err, runID, cfg)
+		return recs, results, true, auditErr
 	}
 	regionalCfg := awsCfg.Copy()
 	regionalCfg.Region = clientRegion
 	serviceClient := createServiceClient(service, regionalCfg)
 
+	// Unreachable for services the loader accepts; kept as a guard.
 	if serviceClient == nil {
 		AppLogger.Printf("  ⚠️  Service client not yet implemented for %s\n", getServiceDisplayName(service))
 		AppLogger.Printf("     (Skipping purchase phase for this service)\n")
@@ -209,9 +216,15 @@ func processCSVRegionPurchases(ctx context.Context, awsCfg aws.Config, service c
 	}
 
 	// Check for duplicate RIs to avoid double purchasing.
-	adjustedRecs, dedupOK := checkDuplicatesForCSVRegion(ctx, recs, serviceClient, service, region, isDryRun)
+	adjustedRecs, dedupOK, checkErr := checkDuplicatesForCSVRegion(ctx, recs, serviceClient, service, region, isDryRun)
 	if !dedupOK {
-		return nil, nil, false, nil
+		if checkErr == nil {
+			return nil, nil, false, nil
+		}
+		// Refused rows become failed, audited results so the report names
+		// them and the run exits non-zero (see purchaseFailureError).
+		results, auditErr = refuseRegionRows(recs, fmt.Errorf("duplicate check failed: %w", checkErr), runID, cfg)
+		return recs, results, true, auditErr
 	}
 	// Deducting existing commitments shrinks Count, which can push a row
 	// that cleared the floor in filterAndAdjustRecommendations back under it
@@ -233,23 +246,39 @@ func processCSVRegionPurchases(ctx context.Context, awsCfg aws.Config, service c
 // reserved capacity the account already owns. A dry run logs a loud warning
 // and continues with the un-deduplicated counts (nothing is bought, so
 // reporting fidelity wins); a purchase run refuses to spend and returns
-// ok=false, mirroring the fail-closed behavior of checkDuplicates on the
-// non-CSV pipeline.
-func checkDuplicatesForCSVRegion(ctx context.Context, recs []common.Recommendation, serviceClient provider.ServiceClient, service common.ServiceType, region string, isDryRun bool) (adjustedRecs []common.Recommendation, ok bool) {
+// ok=false and the check's error, mirroring the fail-closed behavior of
+// checkDuplicates on the non-CSV pipeline. An interrupt returns ok=false with a
+// nil error.
+func checkDuplicatesForCSVRegion(ctx context.Context, recs []common.Recommendation, serviceClient provider.ServiceClient, service common.ServiceType, region string, isDryRun bool) (adjustedRecs []common.Recommendation, ok bool, checkErr error) {
 	adjustedRecs, err := adjustRecsForDuplicates(ctx, recs, serviceClient)
 	if err == nil {
-		return adjustedRecs, true
+		return adjustedRecs, true, nil
 	}
 	if ctx.Err() != nil {
 		// Interrupted: terminal in dry and real runs; runToolFromCSV stops on ctx.Err().
-		return nil, false
+		return nil, false, nil
 	}
 	if !isDryRun {
 		AppLogger.Printf("  ❌ Refusing to purchase %s/%s: could not check for existing RIs (%v). Skipping this region rather than risking a duplicate purchase.\n", getServiceDisplayName(service), region, err)
-		return nil, false
+		return nil, false, err
 	}
 	AppLogger.Printf("  ⚠️  Warning: Could not check for existing RIs: %v (dry run; continuing with un-deduplicated counts)\n", err)
-	return recs, true
+	return recs, true, nil
+}
+
+// refuseRegionRows records every row of a region that cannot be bought (cause)
+// as a failed result with an audit row, so nothing refused vanishes from the
+// report. A failed audit write stops the run, as in processPurchaseLoop.
+func refuseRegionRows(recs []common.Recommendation, cause error, runID string, cfg Config) ([]common.PurchaseResult, error) {
+	results := make([]common.PurchaseResult, 0, len(recs))
+	for i := range recs {
+		result := preconditionFailure(recs[i], fmt.Errorf("not purchased: %w", cause), false)
+		results = append(results, result)
+		if err := writePurchaseAuditRecord(runID, recs[i], result, "error", false, cfg.AuditLog); err != nil {
+			return results, err
+		}
+	}
+	return results, nil
 }
 
 // filterAndAdjustRecommendations applies filters, coverage, count override,
