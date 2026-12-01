@@ -185,7 +185,10 @@ func assertSPCompleteness(t *testing.T, output, service, details, logs string) {
 		if plan == "EC2_INSTANCE_SP" {
 			wantRegion = "us-east-1"
 		}
-		for field, want := range map[string]string{"Service": completenessSPService(plan), "Region": wantRegion, "DetailsRegion": wantRegion, "ResourceType": "", "Count": "1", "Term": "1yr", "PaymentOption": "no-upfront", "UpfrontPayment": "3.00", "RecurringMonthlyCost": "1459.75", "EstimatedSavings": "10.00", "Success": "true", "Error": ""} {
+		// The duplicate-check identity the library parser sets: the plan type,
+		// plus the instance family for EC2 Instance plans.
+		wantResourceType := map[string]string{"COMPUTE_SP": "Compute", "EC2_INSTANCE_SP": "EC2Instance:m5", "SAGEMAKER_SP": "SageMaker", "DATABASE_SP": "Database"}[plan]
+		for field, want := range map[string]string{"Service": completenessSPService(plan), "Region": wantRegion, "DetailsRegion": wantRegion, "ResourceType": wantResourceType, "Count": "1", "Term": "1yr", "PaymentOption": "no-upfront", "UpfrontPayment": "3.00", "RecurringMonthlyCost": "1459.75", "EstimatedSavings": "10.00", "Success": "true", "Error": ""} {
 			require.Equal(t, want, columns[field], "CSV %s; row=%v", field, rows[i+1])
 		}
 	}
