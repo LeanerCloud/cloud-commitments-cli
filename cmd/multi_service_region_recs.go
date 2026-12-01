@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	azureprovider "github.com/LeanerCloud/cloud-commitments-go/providers/azure"
+	gcpprovider "github.com/LeanerCloud/cloud-commitments-go/providers/gcp"
 
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/common"
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/provider"
@@ -75,6 +77,9 @@ func fetchRecommendationsForRegion(
 		}
 		return recs, nil
 	}
+	if warnGCPPartial(err) {
+		return recs, nil
+	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		// Interrupted, not a provider failure: the caller stops on ctx.Err().
 		return nil, ctxErr
@@ -84,6 +89,25 @@ func fetchRecommendationsForRegion(
 	}
 
 	return recs, nil
+}
+
+// warnGCPPartial reports whether err is a GCP partial result with failed
+// regions, and if so warns. Checked before ctx.Err(): a deadline in one region
+// must not discard the regions that answered. The failed regions'
+// recommendations are unknown, so say so instead of letting a short list read
+// as complete.
+func warnGCPPartial(err error) bool {
+	partial, ok := gcpprovider.AsPartialResult(err)
+	if !ok || len(partial.FailedRegions()) == 0 {
+		return false
+	}
+	msg := fmt.Sprintf("GCP recommendations could not be collected for %d region(s): %s",
+		len(partial.FailedRegions()), strings.Join(partial.FailedRegions(), ", "))
+	if n := partial.SkippedCount(); n > 0 {
+		msg += fmt.Sprintf("; %d recommendation(s) were also skipped as unconvertible", n)
+	}
+	AppLogger.Printf("  ⚠️  Incomplete: %s\n", msg)
+	return true
 }
 
 // stampSavingsPlanRegions copies the region Cost Explorer reports for an EC2
