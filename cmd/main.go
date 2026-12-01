@@ -340,7 +340,7 @@ func generatePurchaseID(rec common.Recommendation, region string, _ int, isDryRu
 	}
 
 	service := strings.ToLower(string(rec.Service))
-	instanceType := strings.ReplaceAll(rec.ResourceType, ".", "-")
+	instanceType := strings.NewReplacer(".", "-", ":", "-").Replace(rec.ResourceType)
 
 	raw := extractEngineLabel(rec.Details)
 	engine := strings.ToLower(raw)

@@ -219,3 +219,14 @@ func TestCSVReplay_SavingsPlansOlderCSV(t *testing.T) {
 		})
 	}
 }
+
+// An EC2 Instance Savings Plan's resource type is "EC2Instance:<family>"; the
+// purchase ID built from it must stay free of the colon, as it is passed on as
+// the commitment name and printed into reports and audit rows.
+func TestGeneratePurchaseID_SavingsPlanResourceTypeHasNoColon(t *testing.T) {
+	t.Parallel()
+	rec := spRecFixture("EC2Instance", "m5", "eu-west-1")
+	id := generatePurchaseID(rec, "eu-west-1", 1, false, 100)
+	assert.NotContains(t, id, ":")
+	assert.Contains(t, id, "EC2Instance-m5")
+}
