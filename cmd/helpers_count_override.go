@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/common"
@@ -57,6 +58,10 @@ func ApplyCountOverride(recs []common.Recommendation, overrideCount int32) []com
 	return applyCountOverrideWithEvidence(recs, overrideCount, nil)
 }
 
+func isSavingsPlanRow(rec common.Recommendation) bool {
+	return isSavingsPlan(rec) || common.IsSavingsPlan(rec.Service)
+}
+
 func applyCountOverrideWithEvidence(recs []common.Recommendation, overrideCount int32, preSizing map[string]int) []common.Recommendation {
 	if overrideCount <= 0 {
 		return recs
@@ -66,7 +71,7 @@ func applyCountOverrideWithEvidence(recs []common.Recommendation, overrideCount 
 	for i := range recs {
 		rec := recs[i]
 		switch {
-		case common.IsSavingsPlan(rec.Service):
+		case isSavingsPlanRow(rec):
 			result[i] = rec
 			skippedSP++
 		case rec.Count <= 0:
@@ -111,17 +116,22 @@ func evidencedCountForRow(rec common.Recommendation, preSizing map[string]int) i
 func recordPreSizingCounts(recs []common.Recommendation) map[string]int {
 	counts := make(map[string]int, len(recs))
 	for i := range recs {
-		if common.IsSavingsPlan(recs[i].Service) || recs[i].Count <= 0 {
+		if isSavingsPlanRow(recs[i]) || recs[i].Count <= 0 {
 			continue
 		}
-		counts[recRowIdentityKey(recs[i])] += evidencedCount(recs[i])
+		key := recRowIdentityKey(recs[i])
+		if ev := evidencedCount(recs[i]); ev > counts[key] {
+			counts[key] = ev
+		}
 	}
 	return counts
 }
 
 func mergePreSizingCounts(dst, src map[string]int) {
 	for k, v := range src {
-		dst[k] += v
+		if v > dst[k] {
+			dst[k] = v
+		}
 	}
 }
 
@@ -132,7 +142,7 @@ func recRowIdentityKey(rec common.Recommendation) string {
 	}
 	return strings.Join([]string{
 		strings.ToLower(string(rec.Provider)),
-		rec.Account,
+		rec.Account + "\x00" + rec.AccountName,
 		string(rec.Service),
 		rec.Region,
 		rec.ResourceType,
@@ -143,11 +153,11 @@ func recRowIdentityKey(rec common.Recommendation) string {
 }
 
 func computeDetailsIdentity(d common.ServiceDetails) string {
+	if v := reflect.ValueOf(d); !v.IsValid() || (v.Kind() == reflect.Ptr && v.IsNil()) {
+		return ""
+	}
 	switch v := d.(type) {
 	case *common.ComputeDetails:
-		if v == nil {
-			return ""
-		}
 		return fmt.Sprintf("%s|%s|%s|%s", v.Platform, v.Tenancy, v.Scope, v.AvailabilityZone)
 	case common.ComputeDetails:
 		return fmt.Sprintf("%s|%s|%s|%s", v.Platform, v.Tenancy, v.Scope, v.AvailabilityZone)
@@ -161,7 +171,7 @@ func overRecommendedTotals(recs []common.Recommendation, preSizing map[string]in
 	keys := make([]string, 0, len(recs))
 	for i := range recs {
 		rec := recs[i]
-		if common.IsSavingsPlan(rec.Service) || rec.Count <= 0 {
+		if isSavingsPlanRow(rec) || rec.Count <= 0 {
 			continue
 		}
 		key := recRowIdentityKey(rec)
@@ -169,7 +179,9 @@ func overRecommendedTotals(recs []common.Recommendation, preSizing map[string]in
 			keys = append(keys, key)
 		}
 		reqByKey[key] += rec.Count
-		recByKey[key] += rec.RecommendedCount
+		if rec.RecommendedCount > recByKey[key] {
+			recByKey[key] = rec.RecommendedCount
+		}
 	}
 	for _, key := range keys {
 		req := reqByKey[key]
@@ -213,7 +225,7 @@ func confirmOverRecommendedGate(recs []common.Recommendation, preSizing map[stri
 	if common.CheckQuantityOverride(cfg.ConfirmOverRecommended, totalReq, totalRec) {
 		return nil
 	}
-	if !isStdinTerminal() {
+	if isDryRun || !isStdinTerminal() {
 		return fmt.Errorf(
 			"refusing purchase above recommended quantity (%d requested vs %d recommended); re-run interactively or pass --confirm-over-recommended %q",
 			totalReq, totalRec, phrase,

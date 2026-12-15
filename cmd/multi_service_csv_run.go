@@ -319,6 +319,10 @@ func filterAndAdjustRecommendationsWithEvidence(ctx context.Context, recs []comm
 		AppLogger.Printf("🔍 After filters: %d recs (filtered out %d)\n", len(recs), originalCount-len(recs))
 	}
 
+	// Apply intensive threshold gates (--min-savings-pct, --max-break-even-months)
+	// before recording pre-sizing counts so dropped rows never contribute to
+	// evidenced counts for surviving rows sharing the same identity key.
+	recs = applyThresholdGates(recs, cfg)
 	recs, preSizing := applyCSVSizingAndOverride(recs, csvModeCoverage, cfg)
 	out, err := scoreAndLimitCSVRecs(recs, cfg)
 	return out, preSizing, err

@@ -193,11 +193,75 @@ func TestLiveRegionRecs_OverrideAggregationAndGate(t *testing.T) {
 
 func TestOverRecommendedGate_DuplicateKeysAndExemptSP(t *testing.T) {
 	sp := common.Recommendation{Provider: common.ProviderAWS, Service: common.ServiceSavingsPlansCompute, Region: "us-east-1", ResourceType: "Compute", Count: 1}
+	spByType := common.Recommendation{Provider: common.ProviderAWS, Service: "legacy-sp", CommitmentType: common.CommitmentSavingsPlan, Region: "us-east-1", Count: 1}
 	r1 := common.Recommendation{Provider: common.ProviderAWS, Service: common.ServiceRDS, Region: "us-east-1", ResourceType: "db.t3.small", Term: common.Term1Year, PaymentOption: common.PaymentAllUpfront, Count: 3}
 	r2 := r1
-	pre := recordPreSizingCounts([]common.Recommendation{sp, r1, r2})
-	r1.Count, r2.Count = 5, 5
-	err := confirmOverRecommendedGate([]common.Recommendation{sp, r1, r2}, pre, false, Config{})
+	pre := recordPreSizingCounts([]common.Recommendation{sp, spByType, r1, r2})
+	assert.Equal(t, 3, pre[recRowIdentityKey(r1)], "preSizing must store max, not sum, per identity key")
+
+	// Surviving duplicate rows each <= max (2 <= 3) summing above max (4 > 3) refuse with 4 instead of 3.
+	r1.Count, r2.Count = 2, 2
+	err := confirmOverRecommendedGate([]common.Recommendation{sp, spByType, r1, r2}, pre, false, Config{})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "buy 10 instead of 6")
+	assert.Contains(t, err.Error(), "buy 4 instead of 3")
+
+	// Dropped duplicate-key row (Count=10 dropped by --min-savings-pct) + surviving row (Count=2) overridden to 8 refuses with 8 instead of 2.
+	origCfg := toolCfg
+	defer func() { toolCfg = origCfg }()
+	isolateAWSEnv(t)
+	csvPath := writeTestRecommendationsCSV(t, "Service,Region,ResourceType,Engine,Deployment,Count,Term,PaymentOption,Account,EstimatedSavings,SavingsPercentage\n"+
+		"rds,us-east-1,db.t3.small,postgres,single-az,10,1yr,all-upfront,"+defaultTestAccount+",50,5\n"+
+		"rds,us-east-1,db.t3.small,postgres,single-az,2,1yr,all-upfront,"+defaultTestAccount+",200,25\n")
+	err = runToolFromCSV(context.Background(), Config{
+		CSVInput: csvPath, CSVOutput: filepath.Join(t.TempDir(), "r.csv"),
+		AuditLog: filepath.Join(t.TempDir(), "a.jsonl"), Coverage: 100,
+		MinSavingsPct: 10, OverrideCount: 8,
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "buy 8 instead of 2")
+
+	// Dropped duplicate-key row via --max-instances keeps max single-row preSizing (2), refusing 8 instead of 2.
+	d1 := common.Recommendation{Provider: common.ProviderAWS, Service: common.ServiceRDS, Region: "us-east-1", ResourceType: "db.t3.small", Term: common.Term1Year, PaymentOption: common.PaymentAllUpfront, Count: 2, EstimatedSavings: 10}
+	d2 := d1
+	d2.EstimatedSavings = 200
+	preMax := recordPreSizingCounts([]common.Recommendation{d1, d2})
+	over := applyCountOverrideWithEvidence([]common.Recommendation{d1, d2}, 8, preMax)
+	capped, capErr := scoreAndLimitCSVRecs(over, Config{MaxInstances: 8})
+	require.NoError(t, capErr)
+	err = confirmOverRecommendedGate(capped, preMax, false, Config{OverrideCount: 8})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "buy 8 instead of 2")
+}
+
+func TestOverRecommendedGate_TypedNilDetailsAccountNameAndDryRunTTY(t *testing.T) {
+	// Typed-nil ServiceDetails must not panic.
+	for _, details := range []common.ServiceDetails{
+		(*common.ComputeDetails)(nil),
+		(*common.DatabaseDetails)(nil),
+		(*common.CacheDetails)(nil),
+		(*common.SearchDetails)(nil),
+		(*common.DataWarehouseDetails)(nil),
+	} {
+		rec := common.Recommendation{Service: common.ServiceRDS, Region: "us-east-1", ResourceType: "db.t3.small", Details: details, Count: 2}
+		assert.NotPanics(t, func() { _ = recRowIdentityKey(rec) })
+	}
+
+	// Blank Account with distinct AccountName must not collide.
+	a := common.Recommendation{Service: common.ServiceRDS, AccountName: "prod", Region: "us-east-1", ResourceType: "db.t3.small", Count: 10}
+	b := common.Recommendation{Service: common.ServiceRDS, AccountName: "staging", Region: "us-east-1", ResourceType: "db.t3.small", Count: 2}
+	assert.NotEqual(t, recRowIdentityKey(a), recRowIdentityKey(b))
+
+	// Dry run on a TTY never prompts or reads stdin.
+	origTTY, origReader := isStdinTerminal, overRecommendedPromptReader
+	isStdinTerminal = func() bool { return true }
+	overRecommendedPromptReader = func() io.Reader {
+		t.Fatal("dry run must not read stdin")
+		return nil
+	}
+	t.Cleanup(func() { isStdinTerminal, overRecommendedPromptReader = origTTY, origReader })
+
+	rec := common.Recommendation{Provider: common.ProviderAWS, Service: common.ServiceEC2, Region: "us-east-1", ResourceType: "m5.large", Count: 8, RecommendedCount: 5}
+	err := confirmOverRecommendedGate([]common.Recommendation{rec}, map[string]int{recRowIdentityKey(rec): 5}, true, Config{OverrideCount: 8})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "buy 8 instead of 5")
 }
