@@ -189,7 +189,7 @@ func runToolMultiService(ctx context.Context, cfg Config) {
 
 	// Phase 1: collect all recommendations without purchasing.
 	AppLogger.Printf("\n📥 Fetching recommendations from all services...\n")
-	allRecs, drops, err := fetchAllRecs(ctx, awsCfg, recClient, accountCache, servicesToProcess, engineData, cfg, coverageMap)
+	allRecs, drops, preSizing, err := fetchAllRecsWithEvidence(ctx, awsCfg, recClient, accountCache, servicesToProcess, engineData, cfg, coverageMap)
 	exitOnFetchError(err)
 	exitIfInterrupted(ctx, "fetching recommendations")
 
@@ -202,7 +202,7 @@ func runToolMultiService(ctx context.Context, cfg Config) {
 	}
 
 	// Phases 3-4: confirm, purchase, and produce summary outputs.
-	fatalOnError(runPurchaseAndReport(ctx, awsCfg, scoredResult, isDryRun, cfg, drops))
+	fatalOnError(runPurchaseAndReportWithEvidence(ctx, awsCfg, scoredResult, isDryRun, cfg, drops, preSizing))
 }
 
 // fatalOnError exits 1 on a non-nil error. The report and summary were already
@@ -239,9 +239,17 @@ func exitIfInterrupted(ctx context.Context, phase string) {
 // the multi-service pipeline. It is a separate function to keep
 // runToolMultiService within the cyclomatic-complexity limit.
 func runPurchaseAndReport(ctx context.Context, awsCfg aws.Config, scoredResult scorer.ScoredResult, isDryRun bool, cfg Config, drops *common.DropSummary) error {
+	return runPurchaseAndReportWithEvidence(ctx, awsCfg, scoredResult, isDryRun, cfg, drops, nil)
+}
+
+func runPurchaseAndReportWithEvidence(ctx context.Context, awsCfg aws.Config, scoredResult scorer.ScoredResult, isDryRun bool, cfg Config, drops *common.DropSummary, preSizing map[string]int) error {
 	runID := uuid.New().String()
 	cfg, err := withCallerAccount(ctx, awsCfg, cfg)
 	if err != nil {
+		return err
+	}
+	if err := confirmOverRecommendedGate(scoredResult.Passed, preSizing, isDryRun, cfg); err != nil {
+		printDropSummary(drops)
 		return err
 	}
 	if !confirmPurchaseRun(scoredResult.Passed, isDryRun, cfg.CallerAccountID) {

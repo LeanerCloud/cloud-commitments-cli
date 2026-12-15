@@ -60,7 +60,7 @@ func prepareCSVPurchaseRun(ctx context.Context, cfg Config, csvModeCoverage floa
 		return nil, aws.Config{}, cfg, "", err
 	}
 
-	recs, err = filterAndAdjustRecommendations(ctx, recs, csvModeCoverage, cfg)
+	recs, preSizing, err := filterAndAdjustRecommendationsWithEvidence(ctx, recs, csvModeCoverage, cfg)
 	if err != nil {
 		return nil, aws.Config{}, cfg, "", err
 	}
@@ -69,6 +69,10 @@ func prepareCSVPurchaseRun(ctx context.Context, cfg Config, csvModeCoverage floa
 		return nil, aws.Config{}, cfg, "", nil
 	}
 
+	return authorizeAndConfirmCSVRun(ctx, recs, preSizing, isDryRun, cfg)
+}
+
+func authorizeAndConfirmCSVRun(ctx context.Context, recs []common.Recommendation, preSizing map[string]int, isDryRun bool, cfg Config) (confirmed []common.Recommendation, awsCfg aws.Config, outCfg Config, runID string, err error) {
 	awsCfg, err = loadAWSConfig(ctx, cfg)
 	if err != nil {
 		return nil, aws.Config{}, cfg, "", fmt.Errorf("failed to load AWS config: %w", err)
@@ -79,6 +83,9 @@ func prepareCSVPurchaseRun(ctx context.Context, cfg Config, csvModeCoverage floa
 		return nil, aws.Config{}, cfg, "", err
 	}
 	fmt.Print(reporter.RenderTable(scorer.ScoredResult{Passed: recs}))
+	if gateErr := confirmOverRecommendedGate(recs, preSizing, isDryRun, cfg); gateErr != nil {
+		return nil, aws.Config{}, cfg, "", gateErr
+	}
 	if !confirmPurchaseRun(recs, isDryRun, cfg.CallerAccountID) {
 		AppLogger.Printf("\n❌ Purchase canceled.\n")
 		return nil, aws.Config{}, cfg, "", nil
@@ -288,15 +295,20 @@ func refuseRegionRows(recs []common.Recommendation, cause error, runID string, c
 // It returns an error when the cap cannot be enforced honestly; see
 // requireRankingSignal.
 func filterAndAdjustRecommendations(ctx context.Context, recs []common.Recommendation, csvModeCoverage float64, cfg Config) ([]common.Recommendation, error) {
+	out, _, err := filterAndAdjustRecommendationsWithEvidence(ctx, recs, csvModeCoverage, cfg)
+	return out, err
+}
+
+func filterAndAdjustRecommendationsWithEvidence(ctx context.Context, recs []common.Recommendation, csvModeCoverage float64, cfg Config) ([]common.Recommendation, map[string]int, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	engineData, err := engineVersionFetcher(ctx, cfg, !cfg.IncludeExtendedSupport && hasDatabaseRecs(recs))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := requireFilterInputs(recs, cfg, engineData); err != nil {
-		return nil, err
+	if reqErr := requireFilterInputs(recs, cfg, engineData); reqErr != nil {
+		return nil, nil, reqErr
 	}
 
 	// Apply filters (empty currentRegion since we're processing from CSV, not iterating regions).
@@ -307,6 +319,13 @@ func filterAndAdjustRecommendations(ctx context.Context, recs []common.Recommend
 		AppLogger.Printf("🔍 After filters: %d recs (filtered out %d)\n", len(recs), originalCount-len(recs))
 	}
 
+	recs, preSizing := applyCSVSizingAndOverride(recs, csvModeCoverage, cfg)
+	out, err := scoreAndLimitCSVRecs(recs, cfg)
+	return out, preSizing, err
+}
+
+func applyCSVSizingAndOverride(recs []common.Recommendation, csvModeCoverage float64, cfg Config) (adjusted []common.Recommendation, preSizing map[string]int) {
+	preSizing = recordPreSizingCounts(recs)
 	// Apply sizing — target-coverage if set, otherwise coverage.
 	// Coverage 100% is a no-op (early-returned inside ApplyCoverage), but
 	// --target-coverage always applies even at coverage 100%, so the
@@ -323,11 +342,9 @@ func filterAndAdjustRecommendations(ctx context.Context, recs []common.Recommend
 
 	// Apply count override if specified
 	if cfg.OverrideCount > 0 {
-		recs = ApplyCountOverride(recs, cfg.OverrideCount)
+		recs = applyCountOverrideWithEvidence(recs, cfg.OverrideCount, preSizing)
 	}
-
-	// Enforce --min-count and the run-wide --max-instances cap.
-	return scoreAndLimitCSVRecs(recs, cfg)
+	return recs, preSizing
 }
 
 // requireFilterInputs fails when the data the filters need is missing: RDS

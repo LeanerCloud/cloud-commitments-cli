@@ -76,7 +76,7 @@ func checkDuplicates(
 // coverageMap (when non-nil) feeds existing-pool coverage into the sizing
 // step for --target-coverage. drops accumulates per-reason drop counts for
 // the end-of-run summary; pass nil to skip tracking.
-func fetchAndFilterRegionRecs(
+func fetchAndFilterRegionRecsWithEvidence(
 	ctx context.Context,
 	awsCfg aws.Config,
 	recClient provider.RecommendationsClient,
@@ -88,29 +88,29 @@ func fetchAndFilterRegionRecs(
 	cfg Config,
 	coverageMap recommendations.PoolCoverageMap,
 	drops *common.DropSummary,
-) ([]common.Recommendation, error) {
+) ([]common.Recommendation, map[string]int, error) {
 	AppLogger.Printf("\n  📍 [%d/%d] Region: %s\n", regionIndex, totalRegions, region)
 
 	recs, err := fetchRecommendationsForRegion(ctx, recClient, service, region, cfg)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(recs) == 0 {
 		AppLogger.Printf("  ℹ️  No recommendations found\n")
-		return nil, nil
+		return nil, nil, nil
 	}
 	AppLogger.Printf("  ✅ Found %d recommendations\n", len(recs))
 
 	if err := populateRecommendationAccountNames(ctx, recs, accountCache, cfg); err != nil {
-		return nil, fmt.Errorf("%w: %w", errRecommendationFetch, err)
+		return nil, nil, fmt.Errorf("%w: %w", errRecommendationFetch, err)
 	}
 	if err := requireRecPreconditions(recs, cfg, engineData); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	recs = applyRegionFilters(recs, engineData, region, cfg, drops)
 	if len(recs) == 0 {
 		AppLogger.Printf("  ℹ️  No recommendations after applying filters\n")
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	// Build the regional service client once and reuse for both expiry-aware
@@ -126,12 +126,12 @@ func fetchAndFilterRegionRecs(
 	// region.
 	expiringCommitments, inventoryErr := fetchRebuyInventory(ctx, serviceClient, service, cfg)
 	if inventoryErr != nil {
-		return nil, inventoryErr
+		return nil, nil, inventoryErr
 	}
 
-	recs, adjustErr := applyCoverageAndOverrides(recs, cfg, coverageMap, expiringCommitments, drops)
+	recs, preSizing, adjustErr := applyCoverageAndOverridesWithEvidence(recs, cfg, coverageMap, expiringCommitments, drops)
 	if adjustErr != nil {
-		return nil, adjustErr
+		return nil, nil, adjustErr
 	}
 
 	// Deduplication: skip recs matching recently-purchased commitments.
@@ -141,7 +141,7 @@ func fetchAndFilterRegionRecs(
 		recs = checkDuplicates(ctx, recs, serviceClient, effectiveDryRun(cfg), drops)
 	}
 
-	return recs, nil
+	return recs, preSizing, nil
 }
 
 // fetchAllRecs collects recommendations from all services and regions without
@@ -157,10 +157,25 @@ func fetchAllRecs(
 	servicesToProcess []common.ServiceType,
 	engineData engineVersionData,
 	cfg Config,
-	coverageMap recommendations.PoolCoverageMap,
+	coverageMap recommendations.PoolCoverageMap, //nolint:unparam // compatibility wrapper kept for existing fetchAllRecs tests
 ) ([]common.Recommendation, *common.DropSummary, error) {
+	all, drops, _, err := fetchAllRecsWithEvidence(ctx, awsCfg, recClient, accountCache, servicesToProcess, engineData, cfg, coverageMap)
+	return all, drops, err
+}
+
+func fetchAllRecsWithEvidence(
+	ctx context.Context,
+	awsCfg aws.Config,
+	recClient provider.RecommendationsClient,
+	accountCache *AccountAliasCache,
+	servicesToProcess []common.ServiceType,
+	engineData engineVersionData,
+	cfg Config,
+	coverageMap recommendations.PoolCoverageMap,
+) ([]common.Recommendation, *common.DropSummary, map[string]int, error) {
 	all := make([]common.Recommendation, 0)
 	drops := common.NewDropSummary()
+	preSizing := make(map[string]int)
 	for _, service := range servicesToProcess {
 		AppLogger.Printf("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
 		AppLogger.Printf("🔍 Fetching %s recommendations\n", getServiceDisplayName(service))
@@ -169,28 +184,29 @@ func fetchAllRecs(
 		regions, err := determineRegionsForService(ctx, recClient, service, cfg)
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil, drops, nil
+				return nil, drops, preSizing, nil
 			}
-			return nil, nil, fmt.Errorf("%w: determining regions for %s: %w", errRecommendationFetch, getServiceDisplayName(service), err)
+			return nil, nil, nil, fmt.Errorf("%w: determining regions for %s: %w", errRecommendationFetch, getServiceDisplayName(service), err)
 		}
 		for i, region := range regions {
 			if ctx.Err() != nil {
-				return nil, drops, nil // partial data from an interrupted fetch is not a result
+				return nil, drops, preSizing, nil // partial data from an interrupted fetch is not a result
 			}
-			recs, err := fetchAndFilterRegionRecs(ctx, awsCfg, recClient, accountCache, service, region, i+1, len(regions), engineData, cfg, coverageMap, drops)
+			recs, regionPre, err := fetchAndFilterRegionRecsWithEvidence(ctx, awsCfg, recClient, accountCache, service, region, i+1, len(regions), engineData, cfg, coverageMap, drops)
 			if ctx.Err() != nil {
-				return nil, drops, nil // interrupted mid-fetch: not a result, not a failure
+				return nil, drops, preSizing, nil // interrupted mid-fetch: not a result, not a failure
 			}
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
+			mergePreSizingCounts(preSizing, regionPre)
 			all = append(all, recs...)
 		}
 	}
 	// Checked once over every account seen in any batch, including those the
 	// filters dropped, so an exact account in another batch is not missed.
 	if err := requireExactExcludes(accountCache.knownAccounts(), &cfg); err != nil {
-		return nil, nil, fmt.Errorf("%w: %w", errRecommendationFetch, err)
+		return nil, nil, nil, fmt.Errorf("%w: %w", errRecommendationFetch, err)
 	}
-	return all, drops, nil
+	return all, drops, preSizing, nil
 }

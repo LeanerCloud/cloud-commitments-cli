@@ -178,13 +178,18 @@ func applyRegionFilters(
 // drops accumulates per-reason drop counts for the end-of-run summary.
 // Pass nil to skip tracking.
 func applyCoverageAndOverrides(recs []common.Recommendation, cfg Config, coverageMap recommendations.PoolCoverageMap, expiringCommitments []common.Commitment, drops *common.DropSummary) ([]common.Recommendation, error) {
+	out, _, err := applyCoverageAndOverridesWithEvidence(recs, cfg, coverageMap, expiringCommitments, drops)
+	return out, err
+}
+
+func applyCoverageAndOverridesWithEvidence(recs []common.Recommendation, cfg Config, coverageMap recommendations.PoolCoverageMap, expiringCommitments []common.Commitment, drops *common.DropSummary) ([]common.Recommendation, map[string]int, error) {
 	recommendations.ApplyCoverageMapToRecommendations(recs, coverageMap)
 	if cfg.RebuyWindowDays > 0 && len(expiringCommitments) > 0 {
 		n, missingDemand, err := recommendations.AdjustExistingCoverageForExpiringCommitmentsWithCoverageOptions(
 			recs, expiringCommitments, coverageMap,
 			recommendations.PoolExpiryOptions{WindowDays: cfg.RebuyWindowDays, CoverageLookbackDays: coverageLookbackDays(cfg)})
 		if err != nil {
-			return nil, fmt.Errorf("adjust coverage for expiring commitments: %w", err)
+			return nil, nil, fmt.Errorf("adjust coverage for expiring commitments: %w", err)
 		}
 		if n > 0 {
 			AppLogger.Printf("  ⏰ Treating %d recs as partially uncovered (RIs expiring within %d days)\n", n, cfg.RebuyWindowDays)
@@ -193,6 +198,7 @@ func applyCoverageAndOverrides(recs []common.Recommendation, cfg Config, coverag
 			AppLogger.Printf("  ⚠️  Skipped expiry adjustment for %d recommendations because pool demand was unavailable; coverage was left unchanged\n", missingDemand)
 		}
 	}
+	preSizing := recordPreSizingCounts(recs)
 	// Family-NU sizing for RDS recs: AWS rec API already bundles size-flex
 	// demand within a family into one rec at one size, so per-pool sizing
 	// under-buys. Run the family-NU pass first (RDS only, target-coverage
@@ -224,10 +230,10 @@ func applyCoverageAndOverrides(recs []common.Recommendation, cfg Config, coverag
 
 	// Apply count override if specified
 	if cfg.OverrideCount > 0 {
-		filteredRecs = ApplyCountOverride(filteredRecs, cfg.OverrideCount)
+		filteredRecs = applyCountOverrideWithEvidence(filteredRecs, cfg.OverrideCount, preSizing)
 	}
 
-	return filteredRecs, nil
+	return filteredRecs, preSizing, nil
 }
 
 // logFamilyExpiry reports how rebuy-window expiry was folded into the RDS

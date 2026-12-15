@@ -40,16 +40,17 @@ type Config struct {
 	// CallerAccountID is the account the credentials belong to (STS
 	// GetCallerIdentity), set at run start. Purchases are refused for
 	// recommendations owned by any other account.
-	CallerAccountID   string
-	AuditLog          string
-	CSVInput          string
-	IdempotencyWindow string
-	ValidationProfile string
-	Profile           string
-	PaymentOption     string
-	CSVOutput         string
-	SPAccountScope    string
-	RIAccountScope    string
+	CallerAccountID        string
+	AuditLog               string
+	CSVInput               string
+	IdempotencyWindow      string
+	ValidationProfile      string
+	Profile                string
+	PaymentOption          string
+	CSVOutput              string
+	ConfirmOverRecommended string
+	SPAccountScope         string
+	RIAccountScope         string
 	// RecLookbackPeriod controls the LookbackPeriodInDays passed to
 	// GetReservationPurchaseRecommendation. Valid values: "7d", "30d", "60d"
 	// (recommendations.DefaultRecLookbackPeriod is the shared default).
@@ -137,6 +138,7 @@ func init() {
 	rootCmd.Flags().StringSliceVar(&toolCfg.ExcludeAccounts, "exclude-accounts", []string{}, "Exclude recommendations for these accounts, matched exactly (case-insensitive) on account name or ID; a value that only partly matches account names stops the run (comma-separated)")
 	rootCmd.Flags().Int32Var(&toolCfg.MaxInstances, "max-instances", 0, "Maximum total number of instances to purchase (0 = no limit); does not apply to Savings Plans")
 	rootCmd.Flags().Int32Var(&toolCfg.OverrideCount, "override-count", 0, "Override recommendation count with fixed number for all selected RIs (0 = use recommendation or coverage)")
+	rootCmd.Flags().StringVar(&toolCfg.ConfirmOverRecommended, "confirm-over-recommended", "", "Exact confirmation phrase (\"buy <requested> instead of <recommended>\") to authorize buying above recommended quantities")
 	rootCmd.Flags().StringVar(&toolCfg.ValidationProfile, "validation-profile", "", "AWS profile to use for validating running instances (if different from main profile)")
 	rootCmd.Flags().BoolVar(&toolCfg.IncludeExtendedSupport, "include-extended-support", false, "Include instances running on extended support engine versions (by default they are excluded)")
 

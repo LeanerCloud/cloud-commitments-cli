@@ -1,7 +1,22 @@
 package main
 
 import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/common"
+	"golang.org/x/term"
+)
+
+var (
+	isStdinTerminal = func() bool {
+		return term.IsTerminal(int(os.Stdin.Fd())) //nolint:gosec // G115: uintptr->int for file descriptor; FD values are always small positive integers
+	}
+	overRecommendedPromptReader = func() io.Reader { return os.Stdin }
 )
 
 // ApplyCountOverride replaces the count on every count-denominated
@@ -39,6 +54,10 @@ import (
 // using both flags scales once from the override ratio and once from the cap
 // ratio, which compose to a single net ratio against the provider's figures.
 func ApplyCountOverride(recs []common.Recommendation, overrideCount int32) []common.Recommendation {
+	return applyCountOverrideWithEvidence(recs, overrideCount, nil)
+}
+
+func applyCountOverrideWithEvidence(recs []common.Recommendation, overrideCount int32, preSizing map[string]int) []common.Recommendation {
 	if overrideCount <= 0 {
 		return recs
 	}
@@ -57,7 +76,7 @@ func ApplyCountOverride(recs []common.Recommendation, overrideCount int32) []com
 			result[i] = common.ScaleRecommendationCosts(rec, float64(overrideCount)/float64(rec.Count))
 			result[i].Count = int(overrideCount)
 			result[i] = refreshCountLinear(result[i])
-			if int(overrideCount) > evidencedCount(rec) {
+			if int(overrideCount) > evidencedCountForRow(rec, preSizing) {
 				extrapolated++
 			}
 		}
@@ -76,6 +95,146 @@ func evidencedCount(rec common.Recommendation) int {
 		return rec.RecommendedCount
 	}
 	return rec.Count
+}
+
+func evidencedCountForRow(rec common.Recommendation, preSizing map[string]int) int {
+	ev := evidencedCount(rec)
+	if pre := preSizing[recRowIdentityKey(rec)]; pre > ev {
+		ev = pre
+	}
+	return ev
+}
+
+// recordPreSizingCounts captures each count-denominated row's evidenced count
+// before sizing shrinks it, keyed by row identity so RecommendedCount (which
+// CSV reports emit as AWS's pre-sizing count) stays untouched.
+func recordPreSizingCounts(recs []common.Recommendation) map[string]int {
+	counts := make(map[string]int, len(recs))
+	for i := range recs {
+		if common.IsSavingsPlan(recs[i].Service) || recs[i].Count <= 0 {
+			continue
+		}
+		counts[recRowIdentityKey(recs[i])] += evidencedCount(recs[i])
+	}
+	return counts
+}
+
+func mergePreSizingCounts(dst, src map[string]int) {
+	for k, v := range src {
+		dst[k] += v
+	}
+}
+
+func recRowIdentityKey(rec common.Recommendation) string {
+	detail := ""
+	if rec.Details != nil {
+		detail = computeDetailsIdentity(rec.Details)
+	}
+	return strings.Join([]string{
+		strings.ToLower(string(rec.Provider)),
+		rec.Account,
+		string(rec.Service),
+		rec.Region,
+		rec.ResourceType,
+		string(rec.Term),
+		strings.ToLower(string(rec.PaymentOption)),
+		detail,
+	}, "\x1f")
+}
+
+func computeDetailsIdentity(d common.ServiceDetails) string {
+	switch v := d.(type) {
+	case *common.ComputeDetails:
+		if v == nil {
+			return ""
+		}
+		return fmt.Sprintf("%s|%s|%s|%s", v.Platform, v.Tenancy, v.Scope, v.AvailabilityZone)
+	case common.ComputeDetails:
+		return fmt.Sprintf("%s|%s|%s|%s", v.Platform, v.Tenancy, v.Scope, v.AvailabilityZone)
+	}
+	return d.GetDetailDescription()
+}
+
+func overRecommendedTotals(recs []common.Recommendation, preSizing map[string]int) (requested, recommended int) {
+	reqByKey := make(map[string]int, len(recs))
+	recByKey := make(map[string]int, len(recs))
+	keys := make([]string, 0, len(recs))
+	for i := range recs {
+		rec := recs[i]
+		if common.IsSavingsPlan(rec.Service) || rec.Count <= 0 {
+			continue
+		}
+		key := recRowIdentityKey(rec)
+		if _, seen := reqByKey[key]; !seen {
+			keys = append(keys, key)
+		}
+		reqByKey[key] += rec.Count
+		recByKey[key] += rec.RecommendedCount
+	}
+	for _, key := range keys {
+		req := reqByKey[key]
+		ev := evidencedKeyCount(key, req, recByKey[key], preSizing)
+		if req > ev {
+			requested += req
+			recommended += ev
+		}
+	}
+	return requested, recommended
+}
+
+func evidencedKeyCount(key string, req, recCount int, preSizing map[string]int) int {
+	if pre, ok := preSizing[key]; ok {
+		if pre > recCount {
+			return pre
+		}
+		return recCount
+	}
+	if recCount == 0 && preSizing == nil {
+		return req
+	}
+	return recCount
+}
+
+// confirmOverRecommendedGate refuses buying above evidenced counts unless the
+// operator supplies the exact confirmation phrase via --confirm-over-recommended
+// or types it at an interactive terminal. Bare dry-run sizing reports (without
+// --override-count or --confirm-over-recommended) are exempt so discovery runs
+// such as --target-coverage with --rebuy-window-days complete non-interactively;
+// real --purchase runs and dry-run --override-count runs are always gated.
+func confirmOverRecommendedGate(recs []common.Recommendation, preSizing map[string]int, isDryRun bool, cfg Config) error {
+	if isDryRun && cfg.OverrideCount <= 0 && cfg.ConfirmOverRecommended == "" {
+		return nil
+	}
+	totalReq, totalRec := overRecommendedTotals(recs, preSizing)
+	if totalReq <= totalRec {
+		return nil
+	}
+	phrase := common.QuantityOverridePhrase(totalReq, totalRec)
+	if common.CheckQuantityOverride(cfg.ConfirmOverRecommended, totalReq, totalRec) {
+		return nil
+	}
+	if !isStdinTerminal() {
+		return fmt.Errorf(
+			"refusing purchase above recommended quantity (%d requested vs %d recommended); re-run interactively or pass --confirm-over-recommended %q",
+			totalReq, totalRec, phrase,
+		)
+	}
+	return promptOverRecommendedPhrase(totalReq, totalRec, phrase)
+}
+
+func promptOverRecommendedPhrase(totalReq, totalRec int, phrase string) error {
+	fmt.Printf("\n⚠️  Requested quantity (%d) exceeds recommended quantity (%d).\n", totalReq, totalRec)
+	fmt.Printf("Type %q to confirm: ", phrase)
+
+	reader := bufio.NewReader(overRecommendedPromptReader())
+	response, err := reader.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("failed to read over-recommended confirmation: %w", err)
+	}
+	if !common.CheckQuantityOverride(response, totalReq, totalRec) {
+		return fmt.Errorf("refusing purchase above recommended quantity: confirmation did not match %q", phrase)
+	}
+	return nil
 }
 
 // reportCountOverride names what --override-count could not honor and what it
