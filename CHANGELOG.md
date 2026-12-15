@@ -15,6 +15,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `docs/cli/archera-recommendation-quote.md`.
 - `--ri-account-scope` flag (`linked` default, `payer`) for Reserved Instance
   recommendations, mirroring `--sp-account-scope` (#2181).
+- Over-recommended quantity gate and `--confirm-over-recommended` flag:
+  buying above the evidenced recommended count (summed across offending keys)
+  refuses non-interactive runs unless
+  `--confirm-over-recommended "buy <requested> instead of <recommended>"`
+  matches, and prompts for that exact phrase on a terminal before purchase
+  confirmation. Restoring a coverage-shrunk count up to the pre-sizing count
+  passes without an override phrase.
 
 ### Changed (cloud-commitments-go bump)
 

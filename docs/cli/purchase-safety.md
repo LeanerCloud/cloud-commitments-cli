@@ -46,6 +46,20 @@ When running in purchase mode (`isDryRun=false`) at a terminal, cudly prints the
 
 Dry runs never prompt. A purchase run with nonterminal stdin is canceled, so piping `yes` into the command does not authorize a purchase.
 
+## Over-recommended quantity gate: --confirm-over-recommended
+
+```text
+--confirm-over-recommended   string   default: ""
+```
+
+After sizing, `--override-count`, and `--max-instances` run, cudly checks every count-denominated row against its evidenced recommended count (`RecommendedCount`, or the pre-sizing input count when `RecommendedCount` is unset, such as `--input-csv` rows). Savings Plans are exempt. Restoring a coverage-shrunk count back up to its pre-sizing count does not trigger the gate.
+
+If any items exceed their evidenced count, cudly sums the requested and evidenced counts across offending items and requires the exact phrase `buy <requested> instead of <recommended>`:
+
+- On nonterminal stdin (for example, scripted dry runs with `--override-count` for early validation), the run refuses with an error naming the required phrase unless `--confirm-over-recommended` matches it (leading and trailing whitespace is trimmed; case and internal spacing are exact). Bare dry runs without `--override-count` or `--confirm-over-recommended` still write their discovery report without refusing; `--purchase` runs always enforce the gate.
+- On an interactive terminal without a matching flag, cudly prompts for that exact phrase before the `--purchase` `(yes/no)` prompt and cancels if it does not match.
+- Passing `--confirm-over-recommended` never bypasses `--purchase` terminal confirmation (`ConfirmPurchase` stays terminal-only).
+
 ## Audit log: --audit-log
 
 ```text
