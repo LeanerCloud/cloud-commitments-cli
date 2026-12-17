@@ -78,8 +78,12 @@ func runPlatformPlanGet(cmd *cobra.Command, args []string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if n, err := cmd.OutOrStdout().Write(output); err != nil || n != len(output) {
-		return platformPlanResultError(ctx, errors.New("platform plan output could not be written"))
+	return platformWriteChecked(cmd.OutOrStdout(), output, "platform plan")
+}
+
+func platformWriteChecked(w io.Writer, output []byte, label string) error {
+	if n, err := w.Write(output); err != nil || n != len(output) {
+		return fmt.Errorf("%s output could not be written", label)
 	}
 	return nil
 }
@@ -109,13 +113,23 @@ func platformPlanSettings() (*url.URL, insurance.Secret, error) {
 }
 
 func fetchPlatformPlan(ctx context.Context, origin *url.URL, id string, key insurance.Secret) (platformPlanSummary, error) {
-	if err := ctx.Err(); err != nil {
+	body, err := platformFetchBytes(ctx, origin, "/api/plans/"+id, nil, key, "platform plan")
+	if err != nil {
 		return platformPlanSummary{}, err
 	}
-	origin.Path = "/api/plans/" + id
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, origin.String(), http.NoBody)
+	return decodePlatformPlan(body, id)
+}
+
+func platformFetchBytes(ctx context.Context, origin *url.URL, path string, query url.Values, key insurance.Secret, label string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	target := *origin
+	target.Path = path
+	target.RawQuery = query.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), http.NoBody)
 	if err != nil {
-		return platformPlanSummary{}, errors.New("platform plan request could not be constructed")
+		return nil, fmt.Errorf("%s request could not be constructed", label)
 	}
 	req.Header.Set("X-API-Key", key.Reveal())
 	req.Header.Set("Accept", "application/json")
@@ -126,35 +140,35 @@ func fetchPlatformPlan(ctx context.Context, origin *url.URL, id string, key insu
 	client := *base
 	client.Timeout = 30 * time.Second
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return errors.New("platform plan redirects are refused")
+		return fmt.Errorf("%s redirects are refused", label)
 	}
 	response, err := client.Do(req) //nolint:gosec // G704: operator-supplied platform origin validated by platformPlanOrigin; redirects refused
 	if err != nil {
-		return platformPlanSummary{}, errors.New("platform plan request failed")
+		return nil, fmt.Errorf("%s request failed", label)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return platformPlanSummary{}, platformPlanStatusError(response.StatusCode)
+		return nil, platformStatusError(label, response.StatusCode)
 	}
 	const maxBody = 1 << 20
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBody+1))
 	if err != nil || len(body) > maxBody {
-		return platformPlanSummary{}, errors.New("platform plan response could not be read within the size limit")
+		return nil, fmt.Errorf("%s response could not be read within the size limit", label)
 	}
-	return decodePlatformPlan(body, id)
+	return body, nil
 }
 
-func platformPlanStatusError(status int) error {
+func platformStatusError(label string, status int) error {
 	messages := map[int]string{
-		401: "platform plan authentication failed (HTTP 401)",
-		403: "platform plan access denied (HTTP 403)",
-		404: "platform plan not found (HTTP 404)",
-		429: "platform plan rate limited (HTTP 429); not retried",
+		401: label + " authentication failed (HTTP 401)",
+		403: label + " access denied (HTTP 403)",
+		404: label + " not found (HTTP 404)",
+		429: label + " rate limited (HTTP 429); not retried",
 	}
 	if message, ok := messages[status]; ok {
 		return errors.New(message)
 	}
-	return errors.New("platform plan returned an unsuccessful HTTP status")
+	return fmt.Errorf("%s returned an unsuccessful HTTP status", label)
 }
 
 func renderPlatformPlan(summary platformPlanSummary, key insurance.Secret, format string) ([]byte, error) {
