@@ -7,7 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
+	"reflect"
+	"strings"
 	"time"
 
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/insurance"
@@ -45,21 +48,23 @@ func init() {
 }
 
 type platformLadderConfig struct {
-	MaxHourlyCommitPerRun      *float64 `json:"max_hourly_commit_per_run,omitempty"`
-	ID                         string   `json:"id"`
-	CloudAccountID             string   `json:"cloud_account_id"`
-	Provider                   string   `json:"provider"`
-	Mode                       string   `json:"mode"`
-	Cadence                    string   `json:"cadence"`
-	CreatedAt                  string   `json:"created_at"`
-	UpdatedAt                  string   `json:"updated_at"`
-	TargetCoverage             float64  `json:"target_coverage"`
-	BufferFraction             float64  `json:"buffer_fraction"`
-	BaselinePercentile         float64  `json:"baseline_percentile"`
-	BufferUtilizationThreshold float64  `json:"buffer_utilization_threshold"`
-	LookbackDays               int      `json:"lookback_days"`
-	MaxActionsPerRun           int      `json:"max_actions_per_run"`
-	Enabled                    bool     `json:"enabled"`
+	MaxHourlyCommitPerRun      *float64        `json:"max_hourly_commit_per_run,omitempty"`
+	MaxHourlyCommitPerSweep    *float64        `json:"max_hourly_commit_per_sweep,omitempty"`
+	ID                         string          `json:"id"`
+	CloudAccountID             string          `json:"cloud_account_id"`
+	Provider                   string          `json:"provider"`
+	Mode                       string          `json:"mode"`
+	Cadence                    string          `json:"cadence"`
+	CreatedAt                  string          `json:"created_at"`
+	UpdatedAt                  string          `json:"updated_at"`
+	RampSchedule               json.RawMessage `json:"ramp_schedule,omitempty"`
+	TargetCoverage             float64         `json:"target_coverage"`
+	BufferFraction             float64         `json:"buffer_fraction"`
+	BaselinePercentile         float64         `json:"baseline_percentile"`
+	BufferUtilizationThreshold float64         `json:"buffer_utilization_threshold"`
+	LookbackDays               int             `json:"lookback_days"`
+	MaxActionsPerRun           int             `json:"max_actions_per_run"`
+	Enabled                    bool            `json:"enabled"`
 }
 
 type platformLadderCursor struct {
@@ -67,18 +72,36 @@ type platformLadderCursor struct {
 	ID        string `json:"id"`
 }
 
+type platformLadderAction struct {
+	Action      string   `json:"action"`
+	Layer       string   `json:"layer"`
+	Rationale   string   `json:"rationale"`
+	DataSources []string `json:"data_sources,omitempty"`
+}
+
+type platformLadderTrancheCounts struct {
+	Scheduled int64 `json:"scheduled"`
+	Fired     int64 `json:"fired"`
+	Completed int64 `json:"completed"`
+	Failed    int64 `json:"failed"`
+	Canceled  int64 `json:"canceled"`
+}
+
 type platformLadderRun struct {
-	BaselineUSDHr     *string `json:"baseline_usd_hr"`
-	TargetUSDHr       *string `json:"target_usd_hr"`
-	ExistingUSDHr     *string `json:"existing_usd_hr"`
-	GapUSDHr          *string `json:"gap_usd_hr"`
-	ID                string  `json:"id"`
-	ConfigID          string  `json:"config_id"`
-	Status            string  `json:"status"`
-	TotalHourlyCommit string  `json:"total_hourly_commit"`
-	StartedAt         string  `json:"started_at"`
-	CreatedAt         string  `json:"created_at"`
-	Actions           []any   `json:"actions"`
+	BaselineUSDHr     *string                     `json:"baseline_usd_hr"`
+	TargetUSDHr       *string                     `json:"target_usd_hr"`
+	ExistingUSDHr     *string                     `json:"existing_usd_hr"`
+	GapUSDHr          *string                     `json:"gap_usd_hr"`
+	ID                string                      `json:"id"`
+	ConfigID          string                      `json:"config_id"`
+	Status            string                      `json:"status"`
+	TotalHourlyCommit string                      `json:"total_hourly_commit"`
+	ReasonCode        string                      `json:"reason_code,omitempty"`
+	StartedAt         string                      `json:"started_at"`
+	CreatedAt         string                      `json:"created_at"`
+	Actions           []platformLadderAction      `json:"actions"`
+	TrancheCounts     platformLadderTrancheCounts `json:"tranche_counts"`
+	DelayedFirstStep  bool                        `json:"delayed_first_step"`
 }
 
 type platformLadderRunDetail struct {
@@ -93,26 +116,31 @@ type platformLadderRunPage struct {
 }
 
 type platformLadderTranche struct {
-	ExecutionID   *string `json:"execution_id,omitempty"`
-	ID            string  `json:"id"`
-	RunID         string  `json:"run_id"`
-	ConfigID      string  `json:"config_id"`
-	Layer         string  `json:"layer_type"`
-	Term          string  `json:"term"`
-	Payment       string  `json:"payment_option"`
-	Status        string  `json:"status"`
-	RunStatus     string  `json:"run_status"`
-	AmountUSDHr   string  `json:"amount_usd_hr"`
-	ScheduledDate string  `json:"scheduled_date"`
-	CreatedAt     string  `json:"created_at"`
-	Revision      int64   `json:"revision"`
+	AmountBasis    *string `json:"amount_basis,omitempty"`
+	ExecutionID    *string `json:"execution_id,omitempty"`
+	CommitmentRate *string `json:"commitment_rate,omitempty"`
+	ID             string  `json:"id"`
+	RunID          string  `json:"run_id"`
+	ConfigID       string  `json:"config_id"`
+	Layer          string  `json:"layer_type"`
+	Family         string  `json:"family,omitempty"`
+	Term           string  `json:"term"`
+	Payment        string  `json:"payment_option"`
+	Status         string  `json:"status"`
+	RunStatus      string  `json:"run_status"`
+	AmountUSDHr    string  `json:"amount_usd_hr"`
+	ODUSDHr        string  `json:"od_usd_hr"`
+	ScheduledDate  string  `json:"scheduled_date"`
+	CreatedAt      string  `json:"created_at"`
+	Revision       int64   `json:"revision"`
 }
 
 type platformLadderTimelinePage struct {
-	NextCursor *platformLadderCursor   `json:"next_cursor,omitempty"`
-	TotalUSDHr string                  `json:"total_usd_hr"`
-	Events     []platformLadderTranche `json:"events"`
-	TotalCount int64                   `json:"total_count"`
+	NextCursor   *platformLadderCursor   `json:"next_cursor,omitempty"`
+	TotalUSDHr   string                  `json:"total_usd_hr"`
+	TotalODUSDHr string                  `json:"total_od_usd_hr"`
+	Events       []platformLadderTranche `json:"events"`
+	TotalCount   int64                   `json:"total_count"`
 }
 
 type platformLadderEnv struct {
@@ -139,7 +167,8 @@ func runPlatformLadderConfigs(cmd *cobra.Command, _ []string) error {
 	if err := decodePlatformJSON(body, &page); err != nil {
 		return platformPlanResultError(env.ctx, err)
 	}
-	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), page, renderConfigsTable(page.Configs), env.format, env.key)
+	platformLadderSanitizeStrings(reflect.ValueOf(&page))
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), &page, renderConfigsTable(page.Configs), env.format, env.key)
 }
 
 func runPlatformLadderRuns(cmd *cobra.Command, _ []string) error {
@@ -165,7 +194,8 @@ func runPlatformLadderRuns(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return platformPlanResultError(env.ctx, err)
 	}
-	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), combined, renderRunsTable(combined), env.format, env.key)
+	platformLadderSanitizeStrings(reflect.ValueOf(&combined))
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), &combined, renderRunsTable(combined), env.format, env.key)
 }
 
 func runPlatformLadderRun(cmd *cobra.Command, args []string) error {
@@ -182,7 +212,8 @@ func runPlatformLadderRun(cmd *cobra.Command, args []string) error {
 	if err := decodePlatformJSON(body, &detail); err != nil {
 		return platformPlanResultError(env.ctx, err)
 	}
-	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), detail, renderRunDetailTable(detail), env.format, env.key)
+	platformLadderSanitizeStrings(reflect.ValueOf(&detail))
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), &detail, renderRunDetailTable(detail), env.format, env.key)
 }
 
 func runPlatformLadderTranches(cmd *cobra.Command, _ []string) error {
@@ -204,12 +235,14 @@ func runPlatformLadderTranches(cmd *cobra.Command, _ []string) error {
 		combined.Events = append(combined.Events, page.Events...)
 		combined.TotalCount = page.TotalCount
 		combined.TotalUSDHr = page.TotalUSDHr
+		combined.TotalODUSDHr = page.TotalODUSDHr
 		return page.NextCursor, nil
 	})
 	if err != nil {
 		return platformPlanResultError(env.ctx, err)
 	}
-	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), combined, renderTranchesTable(combined), env.format, env.key)
+	platformLadderSanitizeStrings(reflect.ValueOf(&combined))
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), &combined, renderTranchesTable(combined), env.format, env.key)
 }
 
 func fetchPlatformLadderPages(env platformLadderEnv, endpoint, kind string, q url.Values, onPage func([]byte) (*platformLadderCursor, error)) error {
@@ -327,18 +360,76 @@ func decodePlatformJSON(body []byte, dst any) error {
 	return nil
 }
 
+func platformLadderSanitizeStrings(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		if !v.IsNil() {
+			platformLadderSanitizeStrings(v.Elem())
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			platformLadderSanitizeStrings(v.Field(i))
+		}
+	case reflect.Slice:
+		if v.Type() == reflect.TypeOf(json.RawMessage(nil)) {
+			sanitizeRawJSONField(v)
+			return
+		}
+		for i := range v.Len() {
+			platformLadderSanitizeStrings(v.Index(i))
+		}
+	case reflect.String:
+		v.SetString(archeraSanitizeN(v.String(), math.MaxInt))
+	}
+}
+
+func sanitizeRawJSONField(v reflect.Value) {
+	raw, ok := v.Interface().(json.RawMessage)
+	if !ok || len(raw) == 0 {
+		return
+	}
+	var decoded any
+	if json.Unmarshal(raw, &decoded) != nil {
+		return
+	}
+	cleaned := sanitizeAnyJSON(decoded)
+	if b, err := json.Marshal(cleaned); err == nil {
+		v.SetBytes(b)
+	}
+}
+
+func sanitizeAnyJSON(v any) any {
+	switch x := v.(type) {
+	case string:
+		return archeraSanitizeN(x, math.MaxInt)
+	case []any:
+		for i, e := range x {
+			x[i] = sanitizeAnyJSON(e)
+		}
+		return x
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[archeraSanitizeN(k, math.MaxInt)] = sanitizeAnyJSON(e)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
 func platformLadderEmit(ctx context.Context, w io.Writer, value any, table []byte, format string, key insurance.Secret) error {
 	encoded, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return errors.New("platform ladder result could not be rendered")
 	}
-	if platformPlanContainsKey(string(encoded), key) {
+	if platformLadderHasJSONKey(encoded, key) {
 		return errors.New("platform ladder result withheld because it contains the configured credential")
 	}
 	output := encoded
 	output = append(output, '\n')
 	if format == "table" {
-		if platformPlanContainsKey(string(table), key) {
+		if strings.Contains(archeraSkeleton(string(table)), archeraSkeleton(key.Reveal())) || platformPlanContainsKey(string(table), key) {
 			return errors.New("platform ladder result withheld because it contains the configured credential")
 		}
 		output = table
@@ -347,6 +438,29 @@ func platformLadderEmit(ctx context.Context, w io.Writer, value any, table []byt
 		return err
 	}
 	return platformWriteChecked(w, output, "platform ladder")
+}
+
+func platformLadderHasJSONKey(encoded []byte, key insurance.Secret) bool {
+	if archeraJSONHasKey(encoded, key.Reveal()) || platformPlanContainsKey(string(encoded), key) {
+		return true
+	}
+	texts, ok := archeraJSONTexts(encoded)
+	if !ok {
+		return true
+	}
+	for _, t := range texts {
+		if platformPlanContainsKey(t, key) {
+			return true
+		}
+	}
+	return false
+}
+
+func archeraSanitizePtr(s *string) string {
+	if s == nil {
+		return "unknown"
+	}
+	return archeraSanitize(*s)
 }
 
 func renderConfigsTable(configs []platformLadderConfig) []byte {
@@ -371,7 +485,8 @@ func renderRunsTable(page platformLadderRunPage) []byte {
 func renderRunDetailTable(detail platformLadderRunDetail) []byte {
 	var b bytes.Buffer
 	writeRunRows(&b, []platformLadderRun{detail.platformLadderRun})
-	_, _ = fmt.Fprintf(&b, "Tranches: %d\n", len(detail.Tranches))
+	_, _ = fmt.Fprintf(&b, "Tranches: %d   DelayedFirstStep: %t   Reason: %s\n",
+		len(detail.Tranches), detail.DelayedFirstStep, archeraSanitize(detail.ReasonCode))
 	writeTrancheRows(&b, detail.Tranches)
 	return b.Bytes()
 }
@@ -382,23 +497,25 @@ func writeRunRows(b *bytes.Buffer, runs []platformLadderRun) {
 		r := &runs[i]
 		_, _ = fmt.Fprintf(b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			archeraSanitize(r.ID), archeraSanitize(r.Status), archeraSanitize(r.TotalHourlyCommit),
-			archeraStr(r.TargetUSDHr), archeraStr(r.ExistingUSDHr), archeraStr(r.GapUSDHr), archeraSanitize(r.CreatedAt))
+			archeraSanitizePtr(r.TargetUSDHr), archeraSanitizePtr(r.ExistingUSDHr), archeraSanitizePtr(r.GapUSDHr), archeraSanitize(r.CreatedAt))
 	}
 }
 
 func renderTranchesTable(page platformLadderTimelinePage) []byte {
 	var b bytes.Buffer
-	_, _ = fmt.Fprintf(&b, "Total: %d   Total USD/hr: %s\n", page.TotalCount, archeraSanitize(page.TotalUSDHr))
+	_, _ = fmt.Fprintf(&b, "Total: %d   Total USD/hr: %s   Total OD USD/hr: %s\n",
+		page.TotalCount, archeraSanitize(page.TotalUSDHr), archeraSanitize(page.TotalODUSDHr))
 	writeTrancheRows(&b, page.Events)
 	return b.Bytes()
 }
 
 func writeTrancheRows(b *bytes.Buffer, events []platformLadderTranche) {
-	_, _ = fmt.Fprintln(b, "ID\tRUN_ID\tLAYER\tTERM\tPAYMENT\tAMOUNT_USD_HR\tSTATUS\tSCHEDULED")
+	_, _ = fmt.Fprintln(b, "ID\tRUN_ID\tLAYER\tFAMILY\tTERM\tPAYMENT\tAMOUNT_USD_HR\tOD_USD_HR\tSTATUS\tSCHEDULED")
 	for i := range events {
 		e := &events[i]
-		_, _ = fmt.Fprintf(b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			archeraSanitize(e.ID), archeraSanitize(e.RunID), archeraSanitize(e.Layer), archeraSanitize(e.Term),
-			archeraSanitize(e.Payment), archeraSanitize(e.AmountUSDHr), archeraSanitize(e.Status), archeraSanitize(e.ScheduledDate))
+		_, _ = fmt.Fprintf(b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			archeraSanitize(e.ID), archeraSanitize(e.RunID), archeraSanitize(e.Layer), archeraSanitize(e.Family),
+			archeraSanitize(e.Term), archeraSanitize(e.Payment), archeraSanitize(e.AmountUSDHr),
+			archeraSanitize(e.ODUSDHr), archeraSanitize(e.Status), archeraSanitize(e.ScheduledDate))
 	}
 }

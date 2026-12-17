@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -12,10 +13,10 @@ import (
 )
 
 const (
-	platformLadderConfigsFixture   = `{"configs":[{"id":"11111111-1111-4111-8111-111111111111","cloud_account_id":"22222222-2222-4222-8222-222222222222","provider":"aws","enabled":true,"mode":"email_approval","cadence":"daily","target_coverage":100,"buffer_fraction":0.1,"baseline_percentile":5,"lookback_days":30,"max_actions_per_run":10,"buffer_utilization_threshold":90,"created_at":"2026-11-01T00:00:00Z","updated_at":"2026-11-01T00:00:00Z"}]}`
-	platformLadderRunsFixture      = `{"runs":[{"id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","status":"planned","total_hourly_commit":"2.5","baseline_usd_hr":"100","target_usd_hr":"100","existing_usd_hr":"60","gap_usd_hr":"40","started_at":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z","actions":[{"action":"purchase","layer":"compute-sp","rationale":"ramp step 0"}]}],"total_count":1}`
-	platformLadderRunDetailFixture = `{"id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","status":"planned","total_hourly_commit":"2.5","baseline_usd_hr":"100","target_usd_hr":"100","existing_usd_hr":"60","gap_usd_hr":"40","started_at":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z","actions":[{"action":"purchase","layer":"compute-sp","rationale":"ramp step 0"}],"tranches":[{"id":"44444444-4444-4444-8444-444444444444","run_id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","layer_type":"compute-sp","term":"1yr","payment_option":"no-upfront","amount_usd_hr":"2.5","revision":1,"status":"scheduled","run_status":"planned","scheduled_date":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z"}]}`
-	platformLadderTranchesFixture  = `{"events":[{"id":"44444444-4444-4444-8444-444444444444","run_id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","layer_type":"compute-sp","term":"1yr","payment_option":"no-upfront","amount_usd_hr":"2.5","revision":1,"status":"scheduled","run_status":"planned","scheduled_date":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z"}],"total_usd_hr":"2.5","total_count":1}`
+	platformLadderConfigsFixture   = `{"configs":[{"id":"11111111-1111-4111-8111-111111111111","cloud_account_id":"22222222-2222-4222-8222-222222222222","provider":"aws","enabled":true,"mode":"email_approval","cadence":"daily","target_coverage":100,"buffer_fraction":0.1,"baseline_percentile":5,"lookback_days":30,"max_actions_per_run":10,"max_hourly_commit_per_sweep":25,"buffer_utilization_threshold":90,"ramp_schedule":{"steps":[{"after_days":0,"fraction":1}]},"created_at":"2026-11-01T00:00:00Z","updated_at":"2026-11-01T00:00:00Z"}]}`
+	platformLadderRunsFixture      = `{"runs":[{"id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","status":"planned","total_hourly_commit":"2.5","baseline_usd_hr":"100","target_usd_hr":"100","existing_usd_hr":"60","gap_usd_hr":"40","reason_code":"","tranche_counts":{"scheduled":1,"fired":0,"completed":0,"failed":0,"canceled":0},"delayed_first_step":false,"started_at":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z","actions":[{"action":"purchase","layer":"compute-sp","rationale":"ramp step 0"}]}],"total_count":1}`
+	platformLadderRunDetailFixture = `{"id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","status":"planned","total_hourly_commit":"2.5","baseline_usd_hr":"100","target_usd_hr":"100","existing_usd_hr":"60","gap_usd_hr":"40","reason_code":"capped_run","tranche_counts":{"scheduled":1,"fired":0,"completed":0,"failed":0,"canceled":0},"delayed_first_step":true,"started_at":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z","actions":[{"action":"purchase","layer":"ec2-instance-sp","rationale":"ramp step 0"}],"tranches":[{"id":"44444444-4444-4444-8444-444444444444","run_id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","layer_type":"ec2-instance-sp","family":"m5","term":"1yr","payment_option":"no-upfront","amount_usd_hr":"2.5","od_usd_hr":"4.0","amount_basis":"commitment","commitment_rate":"0.625","revision":1,"status":"scheduled","run_status":"planned","scheduled_date":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z"}]}`
+	platformLadderTranchesFixture  = `{"events":[{"id":"44444444-4444-4444-8444-444444444444","run_id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","layer_type":"ec2-instance-sp","family":"m5","term":"1yr","payment_option":"no-upfront","amount_usd_hr":"2.5","od_usd_hr":"4.0","amount_basis":"commitment","commitment_rate":"0.625","revision":1,"status":"scheduled","run_status":"planned","scheduled_date":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z"}],"total_usd_hr":"2.5","total_od_usd_hr":"4.0","total_count":1}`
 )
 
 func platformLadderMock(t *testing.T, fn func(*http.Request) (int, string)) *[]string {
@@ -61,13 +62,13 @@ func TestPlatformLadderEndpointsAndFormats(t *testing.T) {
 		name, want, path string
 		args             []string
 	}{
-		{"configs json", `"cadence": "daily"`, "/api/ladder/configs?", []string{"platform-ladder", "configs", "--format", "json"}},
+		{"configs json", `"max_hourly_commit_per_sweep": 25`, "/api/ladder/configs?", []string{"platform-ladder", "configs", "--format", "json"}},
 		{"configs table", "email_approval", "/api/ladder/configs?", []string{"platform-ladder", "configs", "--format", "table"}},
 		{"runs json", `"total_hourly_commit": "2.5"`, "/api/ladder/runs?", []string{"platform-ladder", "runs", "--account-id", acct, "--provider", "aws", "--format", "json"}},
-		{"run get json", `"tranches": [`, "/api/ladder/runs/" + runID + "?", []string{"platform-ladder", "run", runID, "--format", "json"}},
+		{"run get json", `"reason_code": "capped_run"`, "/api/ladder/runs/" + runID + "?", []string{"platform-ladder", "run", runID, "--format", "json"}},
 		{"run get table", "44444444-4444-4444-8444-444444444444", "/api/ladder/runs/" + runID + "?", []string{"platform-ladder", "run", runID, "--format", "table"}},
-		{"tranches json", `"total_usd_hr": "2.5"`, "/api/ladder/tranches?", []string{"platform-ladder", "tranches", "--account-id", acct, "--provider", "aws", "--format", "json"}},
-		{"tranches table", "compute-sp", "/api/ladder/tranches?", []string{"platform-ladder", "tranches", "--account-id", acct, "--provider", "aws", "--format", "table"}},
+		{"tranches json", `"total_od_usd_hr": "4.0"`, "/api/ladder/tranches?", []string{"platform-ladder", "tranches", "--account-id", acct, "--provider", "aws", "--format", "json"}},
+		{"tranches table", "ec2-instance-sp", "/api/ladder/tranches?", []string{"platform-ladder", "tranches", "--account-id", acct, "--provider", "aws", "--format", "table"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			seen := platformLadderMock(t, func(r *http.Request) (int, string) { return 200, routes[r.URL.Path] })
@@ -85,7 +86,7 @@ func TestPlatformLadderEndpointsAndFormats(t *testing.T) {
 func TestPlatformLadderValidationPaginationAndRedaction(t *testing.T) {
 	platformPlanEnv(t)
 	acct := "22222222-2222-4222-8222-222222222222"
-	seen := platformLadderMock(t, func(*http.Request) (int, string) {
+	seen := platformLadderMock(t, func(r *http.Request) (int, string) {
 		return 200, strings.Replace(platformLadderConfigsFixture, "daily", platformPlanTestKey, 1)
 	})
 
@@ -107,9 +108,9 @@ func TestPlatformLadderValidationPaginationAndRedaction(t *testing.T) {
 	require.ErrorContains(t, err, "withheld")
 	assert.Empty(t, out)
 
-	t.Run("multi-page runs", func(t *testing.T) {
+	t.Run("multi-page runs and tranches", func(t *testing.T) {
 		page := 0
-		seen := platformLadderMock(t, func(*http.Request) (int, string) {
+		seen := platformLadderMock(t, func(r *http.Request) (int, string) {
 			page++
 			if page == 1 {
 				return 200, `{"runs":[],"next_cursor":{"created_at":"2026-11-12T00:00:00Z","id":"` + acct + `"},"total_count":2}`
@@ -135,9 +136,37 @@ func TestPlatformLadderValidationPaginationAndRedaction(t *testing.T) {
 		n := 0
 		platformLadderMock(t, func(*http.Request) (int, string) {
 			n++
-			return 200, fmt.Sprintf(`{"events":[],"next_cursor":{"created_at":"2026-11-%02dT00:00:00Z","id":"%s"},"total_usd_hr":"0","total_count":99}`, n, acct)
+			return 200, fmt.Sprintf(`{"events":[],"next_cursor":{"created_at":"2026-11-%02dT00:00:00Z","id":"%s"},"total_usd_hr":"0","total_od_usd_hr":"0","total_count":99}`, n, acct)
 		})
 		_, _, err := runPlatformLadder(t, "platform-ladder", "tranches", "--account-id", acct, "--provider", "aws")
 		require.ErrorContains(t, err, "exceeded 20 pages")
+	})
+
+	t.Run("json html-escape key leak and control sanitization", func(t *testing.T) {
+		dirty := strings.Replace(platformLadderRunsFixture, `"60"`, `"60\u001b[31m\u202e"`, 1)
+		platformLadderMock(t, func(*http.Request) (int, string) { return 200, dirty })
+		out, _, err := runPlatformLadder(t, "platform-ladder", "runs", "--account-id", acct, "--provider", "aws", "--format", "json")
+		require.NoError(t, err)
+		var decoded map[string]any
+		require.NoError(t, json.Unmarshal([]byte(out), &decoded))
+		assert.NotContains(t, out, "\x1b")
+		assert.NotContains(t, out, "\u202e")
+
+		tableOut, _, err := runPlatformLadder(t, "platform-ladder", "runs", "--account-id", acct, "--provider", "aws", "--format", "table")
+		require.NoError(t, err)
+		assert.Contains(t, tableOut, "60[31m")
+		assert.NotContains(t, tableOut, "\x1b")
+
+		t.Setenv("CUDLY_PLATFORM_USER_API_KEY", "abcd<efgh")
+		old := platformPlanHTTPClient
+		t.Cleanup(func() { platformPlanHTTPClient = old })
+		platformPlanHTTPClient = &http.Client{Transport: platformPlanTransport(func(r *http.Request) (*http.Response, error) {
+			assert.Equal(t, "abcd<efgh", r.Header.Get("X-API-Key"))
+			body := strings.Replace(platformLadderConfigsFixture, "daily", `abcd\u003cefgh`, 1)
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: &platformPlanBody{data: body}, Request: r}, nil
+		})}
+		out, _, err = runPlatformLadder(t, "platform-ladder", "configs", "--format", "json")
+		require.ErrorContains(t, err, "withheld")
+		assert.Empty(t, out)
 	})
 }
