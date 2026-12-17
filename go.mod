@@ -77,10 +77,10 @@ require (
 
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/authorization/armauthorization/v2 v2.2.0
-	github.com/LeanerCloud/cloud-commitments-go/pkg v0.0.0-20261215135830-c55fb39506a1
-	github.com/LeanerCloud/cloud-commitments-go/providers/aws v0.0.0-20261215135830-c55fb39506a1
-	github.com/LeanerCloud/cloud-commitments-go/providers/azure v0.0.0-20261215135830-c55fb39506a1
-	github.com/LeanerCloud/cloud-commitments-go/providers/gcp v0.0.0-20261215135830-c55fb39506a1
+	github.com/LeanerCloud/cloud-commitments-go/pkg v0.0.0-20261217054630-c57833905ac7
+	github.com/LeanerCloud/cloud-commitments-go/providers/aws v0.0.0-20261217054630-c57833905ac7
+	github.com/LeanerCloud/cloud-commitments-go/providers/azure v0.0.0-20261217054630-c57833905ac7
+	github.com/LeanerCloud/cloud-commitments-go/providers/gcp v0.0.0-20261217054630-c57833905ac7
 	github.com/aws/aws-sdk-go-v2/service/organizations v1.64.0
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.3
 	github.com/aws/aws-sdk-go-v2/service/sts v1.55.0
