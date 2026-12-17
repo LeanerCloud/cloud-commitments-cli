@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -66,4 +67,97 @@ func TestLadderPlanValidationAndCapsFailLoud(t *testing.T) {
 
 	_, err = runLadderCmd(t, "plan")
 	require.ErrorContains(t, err, "--input-json")
+}
+
+func TestLadderPlanConfigScopeAndBaselineValidation(t *testing.T) {
+	raw, err := os.ReadFile("testdata/ladder_plan_input.json")
+	require.NoError(t, err)
+
+	writePatched := func(t *testing.T, mutate func(map[string]any)) string {
+		t.Helper()
+		var doc map[string]any
+		require.NoError(t, json.Unmarshal(raw, &doc))
+		mutate(doc)
+		b, mErr := json.Marshal(doc)
+		require.NoError(t, mErr)
+		p := filepath.Join(t.TempDir(), "in.json")
+		require.NoError(t, os.WriteFile(p, b, 0o600))
+		return p
+	}
+
+	t.Run("stable_usd_per_hour_by_family pass-through", func(t *testing.T) {
+		p := writePatched(t, func(doc map[string]any) {
+			b := doc["plan_input"].(map[string]any)["baseline"].(map[string]any)
+			b["stable_usd_per_hour"] = "50"
+			b["stable_usd_per_hour_by_family"] = map[string]any{"m5": "30", "c6i": "20"}
+		})
+		out, err := runLadderCmd(t, "plan", "--input-json", p, "--format", "json")
+		require.NoError(t, err)
+		var dto ladder.PlanSummaryDTO
+		require.NoError(t, json.Unmarshal([]byte(out), &dto))
+		assert.Equal(t, map[string]string{"m5": "30", "c6i": "20"}, dto.Baseline.StableUSDPerHourByFamily)
+	})
+
+	badCases := []struct {
+		name, want string
+		mutate     func(map[string]any)
+	}{
+		{"mismatched scope", "does not match", func(d map[string]any) {
+			d["config"].(map[string]any)["scope"].(map[string]any)["account_id"] = "other-acct"
+		}},
+		{"missing mode", "mode", func(d map[string]any) { delete(d["config"].(map[string]any), "mode") }},
+		{"missing cadence", "cadence", func(d map[string]any) { delete(d["config"].(map[string]any), "cadence") }},
+		{"missing ramp", "ramp", func(d map[string]any) { delete(d["config"].(map[string]any), "ramp") }},
+		{"zero coverage", "target_coverage_pct", func(d map[string]any) { d["config"].(map[string]any)["target_coverage_pct"] = 0 }},
+		{"coverage over 100", "target_coverage_pct", func(d map[string]any) { d["config"].(map[string]any)["target_coverage_pct"] = 101 }},
+		{"negative buffer", "buffer_fraction", func(d map[string]any) { d["config"].(map[string]any)["buffer_fraction"] = -0.1 }},
+		{"buffer >= 1", "buffer_fraction", func(d map[string]any) { d["config"].(map[string]any)["buffer_fraction"] = 1.0 }},
+		{"negative max_hourly", "max_hourly_commit_per_run", func(d map[string]any) { d["config"].(map[string]any)["max_hourly_commit_per_run"] = -1.0 }},
+		{"negative target", "plan_input.target", func(d map[string]any) { d["plan_input"].(map[string]any)["target"] = "-1" }},
+		{"negative net_existing", "net_existing_usd_per_hour", func(d map[string]any) {
+			d["plan_input"].(map[string]any)["result"].(map[string]any)["net_existing_usd_per_hour"] = "-5"
+		}},
+		{"negative low_water", "low_water_usd_per_hour", func(d map[string]any) {
+			d["plan_input"].(map[string]any)["baseline"].(map[string]any)["low_water_usd_per_hour"] = "-1"
+		}},
+		{"inf stable", "finite", func(d map[string]any) {
+			d["plan_input"].(map[string]any)["baseline"].(map[string]any)["stable_usd_per_hour"] = "1e500"
+		}},
+		{"negative family", "stable_usd_per_hour_by_family", func(d map[string]any) {
+			d["plan_input"].(map[string]any)["baseline"].(map[string]any)["stable_usd_per_hour_by_family"] = map[string]any{"m5": "-1"}
+		}},
+		{"empty family key", "empty family", func(d map[string]any) {
+			d["plan_input"].(map[string]any)["baseline"].(map[string]any)["stable_usd_per_hour_by_family"] = map[string]any{"": "1"}
+		}},
+		{"negative percentile", "baseline.percentile", func(d map[string]any) {
+			d["plan_input"].(map[string]any)["baseline"].(map[string]any)["percentile"] = -1
+		}},
+		{"percentile > 100", "baseline.percentile", func(d map[string]any) {
+			d["plan_input"].(map[string]any)["baseline"].(map[string]any)["percentile"] = 101
+		}},
+		{"negative lookback", "baseline.lookback_days", func(d map[string]any) {
+			d["plan_input"].(map[string]any)["baseline"].(map[string]any)["lookback_days"] = -1
+		}},
+	}
+	for _, tc := range badCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := writePatched(t, tc.mutate)
+			_, err := runLadderCmd(t, "plan", "--input-json", p, "--format", "json")
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
+
+	t.Run("non-finite baseline and config floats", func(t *testing.T) {
+		for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+			require.Error(t, validateBaselineMeta(ladder.BaselineSummaryDTO{Percentile: bad, LookbackDays: 30}))
+			cfg := &ladder.LadderConfig{
+				Scope: ladder.Scope{Provider: "aws", AccountID: "acct-test"},
+				Mode:  ladder.ModeEmailApproval, Cadence: ladder.CadenceDaily,
+				Ramp:              ladder.RampSchedule{Steps: []ladder.RampStep{{AfterDays: 0, Fraction: 1}}},
+				TargetCoveragePct: 100, BufferFraction: 0.1, BaselinePercentile: 5, LookbackDays: 30,
+				MaxActionsPerRun: 1, BufferUtilizationThresholdPct: 90, MaxHourlyCommitPerRun: &bad,
+			}
+			require.Error(t, cfg.Validate())
+		}
+	})
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -162,13 +163,56 @@ func parseOptionalRat(name string, raw *string) (*big.Rat, error) {
 	return r, nil
 }
 
-func parseFloatPtr(name string, raw *string) (*float64, error) {
+func parseNonNegRat(name string, raw *string) (*big.Rat, error) {
 	r, err := parseOptionalRat(name, raw)
 	if err != nil || r == nil {
 		return nil, err
 	}
+	if r.Sign() < 0 {
+		return nil, fmt.Errorf("%s must be >= 0, got %s", name, *raw)
+	}
+	return r, nil
+}
+
+func parseNonNegFloatPtr(name string, raw *string) (*float64, error) {
+	r, err := parseNonNegRat(name, raw)
+	if err != nil || r == nil {
+		return nil, err
+	}
 	f, _ := r.Float64()
+	if math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
+		return nil, fmt.Errorf("%s must be a finite number >= 0, got %s", name, *raw)
+	}
 	return &f, nil
+}
+
+func parseStableByFamily(raw map[string]string) (map[string]float64, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]float64, len(raw))
+	for k, v := range raw {
+		if strings.TrimSpace(k) == "" {
+			return nil, errors.New("baseline.stable_usd_per_hour_by_family contains empty family key")
+		}
+		valCopy := v
+		f, err := parseNonNegFloatPtr("baseline.stable_usd_per_hour_by_family["+k+"]", &valCopy)
+		if err != nil {
+			return nil, err
+		}
+		out[k] = *f
+	}
+	return out, nil
+}
+
+func validateBaselineMeta(b ladder.BaselineSummaryDTO) error {
+	if math.IsNaN(b.Percentile) || math.IsInf(b.Percentile, 0) || b.Percentile < 0 || b.Percentile > 100 {
+		return fmt.Errorf("baseline.percentile %g must be finite and in [0, 100]", b.Percentile)
+	}
+	if b.LookbackDays < 0 {
+		return fmt.Errorf("baseline.lookback_days %d must be >= 0", b.LookbackDays)
+	}
+	return nil
 }
 
 func (f *ladderPlanFile) toDomain() (*ladder.LadderConfig, *ladder.PlanInput, error) {
@@ -184,7 +228,17 @@ func (f *ladderPlanFile) toDomain() (*ladder.LadderConfig, *ladder.PlanInput, er
 		MaxActionsPerRun: f.Config.MaxActionsPerRun, BufferUtilizationThresholdPct: f.Config.BufferUtilizationThresholdPct,
 	}
 	in, err := f.PlanInput.toPlanInput()
-	return cfg, in, err
+	if err != nil {
+		return nil, nil, err
+	}
+	if cfgErr := cfg.Validate(); cfgErr != nil {
+		return nil, nil, fmt.Errorf("config: %w", cfgErr)
+	}
+	if cfg.Scope != in.Scope {
+		return nil, nil, fmt.Errorf("plan_input.scope (%s/%s) does not match config.scope (%s/%s)",
+			in.Scope.Provider, in.Scope.AccountID, cfg.Scope.Provider, cfg.Scope.AccountID)
+	}
+	return cfg, in, nil
 }
 
 func (p *ladderPlanInputJSON) toPlanInput() (*ladder.PlanInput, error) {
@@ -192,15 +246,22 @@ func (p *ladderPlanInputJSON) toPlanInput() (*ladder.PlanInput, error) {
 	if err != nil {
 		return nil, fmt.Errorf("plan_input.now: %w", err)
 	}
-	target, err := parseOptionalRat("plan_input.target", p.Target)
+	if baseErr := validateBaselineMeta(p.Baseline); baseErr != nil {
+		return nil, baseErr
+	}
+	target, err := parseNonNegRat("plan_input.target", p.Target)
 	if err != nil {
 		return nil, err
 	}
-	lw, err := parseFloatPtr("baseline.low_water_usd_per_hour", p.Baseline.LowWaterUSDPerHour)
+	lw, err := parseNonNegFloatPtr("baseline.low_water_usd_per_hour", p.Baseline.LowWaterUSDPerHour)
 	if err != nil {
 		return nil, err
 	}
-	st, err := parseFloatPtr("baseline.stable_usd_per_hour", p.Baseline.StableUSDPerHour)
+	st, err := parseNonNegFloatPtr("baseline.stable_usd_per_hour", p.Baseline.StableUSDPerHour)
+	if err != nil {
+		return nil, err
+	}
+	byFamily, err := parseStableByFamily(p.Baseline.StableUSDPerHourByFamily)
 	if err != nil {
 		return nil, err
 	}
@@ -218,6 +279,7 @@ func (p *ladderPlanInputJSON) toPlanInput() (*ladder.PlanInput, error) {
 		Baseline: ladder.UsageBaseline{
 			Basis: ladder.BaselineBasis(p.Baseline.Basis), LookbackDays: p.Baseline.LookbackDays,
 			Percentile: p.Baseline.Percentile, LowWaterUSDPerHour: lw, StableUSDPerHour: st,
+			StableUSDPerHourByFamily: byFamily,
 		},
 	}, nil
 }
@@ -226,7 +288,7 @@ func (r *ladderAllocateResJSON) toAllocateResult() (*ladder.AllocateResult, erro
 	if r == nil {
 		return nil, errors.New("plan_input.result is required")
 	}
-	netEx, err := parseOptionalRat("plan_input.result.net_existing_usd_per_hour", r.NetExistingUSDPerHour)
+	netEx, err := parseNonNegRat("plan_input.result.net_existing_usd_per_hour", r.NetExistingUSDPerHour)
 	if err != nil {
 		return nil, err
 	}
