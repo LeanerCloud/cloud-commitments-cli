@@ -71,3 +71,46 @@ func TestPlatformLadderEndpointsAndFormats(t *testing.T) {
 		})
 	}
 }
+
+func TestPlatformLadderValidationPaginationAndRedaction(t *testing.T) {
+	platformPlanEnv(t)
+	acct, targetRun := "22222222-2222-4222-8222-222222222222", "55555555-5555-4555-8555-555555555555"
+	page := 0
+	seen := platformLadderMock(t, func(r *http.Request) (int, string) {
+		if r.URL.Path == "/api/ladder/configs" {
+			return 200, strings.Replace(platformLadderConfigsFixture, "daily", platformPlanTestKey, 1)
+		}
+		page++
+		if page == 1 {
+			return 200, `{"runs":[],"next_cursor":{"created_at":"2026-11-12T00:00:00Z","id":"` + acct + `"},"total_count":2}`
+		}
+		return 200, strings.Replace(platformLadderRunsFixture, "33333333-3333-4333-8333-333333333333", targetRun, 1)
+	})
+
+	for _, args := range [][]string{
+		{"platform-ladder", "configs", "--format", "xml"},
+		{"platform-ladder", "runs", "--provider", "aws"},
+		{"platform-ladder", "runs", "--account-id", acct, "--provider", "invalid"},
+		{"platform-ladder", "runs", "--account-id", acct, "--provider", "aws", "--after-id", acct},
+		{"platform-ladder", "run", "not-a-uuid", "--account-id", acct, "--provider", "aws"},
+	} {
+		out, sinks, err := runPlatformLadder(t, args...)
+		require.Error(t, err)
+		assert.Empty(t, out+sinks)
+	}
+	assert.Empty(t, *seen)
+
+	out, _, err := runPlatformLadder(t, "platform-ladder", "run", targetRun, "--account-id", acct, "--provider", "aws", "--format", "json")
+	require.NoError(t, err)
+	assert.Contains(t, out, targetRun)
+	assert.Len(t, *seen, 2)
+	assert.Contains(t, (*seen)[1], "after_id="+acct)
+
+	out, _, err = runPlatformLadder(t, "platform-ladder", "configs", "--format", "json")
+	require.ErrorContains(t, err, "withheld")
+	assert.Empty(t, out)
+
+	out, _, err = runPlatformLadder(t, "platform-ladder", "run", "99999999-9999-4999-8999-999999999999", "--account-id", acct, "--provider", "aws")
+	require.ErrorContains(t, err, "not found")
+	assert.Empty(t, out)
+}
