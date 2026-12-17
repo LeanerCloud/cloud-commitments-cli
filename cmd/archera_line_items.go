@@ -95,14 +95,22 @@ func archeraListingRowDTO(row *insurance.LineItem, key string) (archeraListingRo
 		value := text(*s)
 		return &value
 	}
+	sel, err := archeraMoney(row.SelectedCommitment)
+	if err != nil || sel == nil {
+		return archeraListingRow{}, errors.New("line-item selected commitment has no exact decimal representation")
+	}
+	dur, err := archeraMoney(row.Offer.DurationSeconds)
+	if err != nil {
+		return archeraListingRow{}, errors.New("line-item duration has no exact decimal representation")
+	}
 	return archeraListingRow{
 		LineItemID: row.ID, OfferID: row.OfferID, IsSelected: row.IsSelected,
 		SelectedQuantity:   strconv.FormatInt(row.SelectedQuantity, 10),
-		SelectedCommitment: *archeraMoney(row.SelectedCommitment),
+		SelectedCommitment: *sel,
 		ContractTerm:       text(row.ContractTerm), PaymentOption: text(string(row.PaymentOption)),
 		Provider: text(string(row.Offer.Provider)), CommitmentType: text(row.ContractSpec.CommitmentType),
 		Region: nullable(row.Offer.Region), InstanceFamily: nullable(row.Offer.InstanceFamily),
-		NativePlanType: nullable(row.Offer.PlanType), NativeDurationSeconds: archeraMoney(row.Offer.DurationSeconds),
+		NativePlanType: nullable(row.Offer.PlanType), NativeDurationSeconds: dur,
 	}, nil
 }
 

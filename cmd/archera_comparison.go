@@ -100,11 +100,16 @@ func runArcheraComparison(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return archeraSafeError(err, key)
 	}
-	dto := buildArcheraDTO(comparison)
-	if format == "json" {
-		return renderArcheraJSON(cmd.OutOrStdout(), dto)
+	dto, err := buildArcheraDTO(comparison)
+	if err != nil {
+		return archeraSafeError(err, key)
 	}
-	return renderArcheraTable(cmd.OutOrStdout(), dto)
+	out, err := renderArcheraComparison(&dto, format, key)
+	if err != nil {
+		return err
+	}
+	_, err = cmd.OutOrStdout().Write(out)
+	return err
 }
 
 func archeraComparisonRequest(planID string) (insurance.ComparisonRequest, error) {

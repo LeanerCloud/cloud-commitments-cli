@@ -79,7 +79,8 @@ func TestArcheraComparisonAcceptedWireDecimalPrecision(t *testing.T) {
 			} else {
 				require.NoError(t, err, "the real client must accept the wire token before formatting is tested")
 				require.NotNil(t, comparison)
-				got := archeraMoney(comparison.Current.Monthly.CommitmentCostTotal)
+				got, err := archeraMoney(comparison.Current.Monthly.CommitmentCostTotal)
+				require.NoError(t, err)
 				require.NotNil(t, got)
 				assert.Equal(t, tc.want, *got)
 			}

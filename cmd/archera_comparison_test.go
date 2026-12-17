@@ -314,11 +314,54 @@ func TestArcheraMoneyExact(t *testing.T) {
 	for in, want := range map[string]string{"0": "0", "7.25": "7.25", "10.125": "10.125", "1200": "1200", "0.00001": "0.00001"} {
 		r, ok := new(big.Rat).SetString(in)
 		require.True(t, ok)
-		got := archeraMoney(r)
+		got, err := archeraMoney(r)
+		require.NoError(t, err, in)
 		require.NotNil(t, got)
 		assert.Equal(t, want, *got, in)
 	}
-	assert.Nil(t, archeraMoney(nil))
+	gotNil, err := archeraMoney(nil)
+	require.NoError(t, err)
+	assert.Nil(t, gotNil)
+
+	gotUnrep, err := archeraMoney(big.NewRat(1, 3))
+	require.ErrorIs(t, err, insurance.ErrUnrepresentable)
+	assert.Nil(t, gotUnrep)
+
+	_, err = buildArcheraDTO(&insurance.Comparison{
+		PlanID:  archeraTestPlan,
+		Current: insurance.Totals{Monthly: insurance.Financials{Premium: big.NewRat(1, 3)}},
+	})
+	require.ErrorIs(t, err, insurance.ErrUnrepresentable)
+}
+
+func TestArcheraComparisonKeySkeletonGuard(t *testing.T) {
+	for _, key := range []string{archeraTestKey, "abcd<efgh", "Ab&Cd>Ef12"} {
+		for _, format := range []string{"json", "table"} {
+			t.Run(format+"/"+key, func(t *testing.T) {
+				body := strings.Replace(archeraComparisonFixture(), "30000000-0000-4000-8000-000000000001", "x"+key+"y", 1)
+				setupArchera(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })
+				env := fullEnv()
+				env[archeraEnvAPIKey] = key
+				out, errOut, err := runArchera(t, env, "--format", format)
+				require.NoError(t, err)
+				assert.Contains(t, out, "[redacted]")
+				assertQuoteHasNoKey(t, out+errOut, key)
+			})
+		}
+	}
+	// Key readable across encoded JSON punctuation or across table fields is withheld.
+	dto, err := buildArcheraDTO(&insurance.Comparison{
+		PlanID: "p1",
+		Rows: []insurance.ComparisonRow{{
+			LineItemID: "li-1",
+			Current:    insurance.OfferEntry{Provider: "ab", CommitmentType: "cdef"},
+		}},
+	})
+	require.NoError(t, err)
+	_, err = renderArcheraComparison(&dto, "json", `"plan_id": "p1"`)
+	require.Error(t, err)
+	_, err = renderArcheraComparison(&dto, "table", "ab cdef")
+	require.Error(t, err)
 }
 
 func TestArcheraSanitize(t *testing.T) {
@@ -390,7 +433,8 @@ func TestArcheraNoKeyFlagAndStructsRedacted(t *testing.T) {
 	check := func(label string) {
 		comparison, err := insurance.DecodeComparison(strings.NewReader(archeraComparisonFixture()), archeraTestOrg, archeraTestPlan, time.Unix(0, 0))
 		require.NoError(t, err)
-		dto := buildArcheraDTO(comparison)
+		dto, err := buildArcheraDTO(comparison)
+		require.NoError(t, err)
 		for _, v := range []any{archeraOpts, &archeraOpts, dto, &dto} {
 			for _, f := range []string{"%v", "%+v", "%#v", "%s"} {
 				assert.NotContains(t, fmt.Sprintf(f, v), archeraTestKey, label+" "+f)
@@ -432,7 +476,8 @@ func TestArcheraDTOSanitizesEveryVendorString(t *testing.T) {
 		Rows: []insurance.ComparisonRow{{LineItemID: dirty("row"), Current: entry("c"), Candidates: []insurance.OfferEntry{entry("k")}}},
 	}
 	var buf bytes.Buffer
-	dto := buildArcheraDTO(c)
+	dto, err := buildArcheraDTO(c)
+	require.NoError(t, err)
 	require.NoError(t, renderArcheraJSON(&buf, dto))
 	assertArcheraNoControlChars(t, buf.String())
 	buf.Reset()

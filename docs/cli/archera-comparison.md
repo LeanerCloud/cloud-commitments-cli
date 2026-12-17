@@ -62,8 +62,9 @@ shows the sanitized HTTP status and message, plus `Retry-After` when given
 - Monthly figures are 730-hour monthly rates. Upfront figures are one-time and
   are never added to monthly figures.
 - Unknown values print `unknown` in the table and `null` in JSON, never `0`.
-- Money is printed as an exact decimal. `discount_rate` is shown as sent
-  (0-1 basis).
+- Money is printed as an exact decimal; unrepresentable non-terminating
+  rationals fail loud rather than rounding or emitting fractions.
+  `discount_rate` is shown as sent (0-1 basis).
 - The comparison is a hypothetical rollup for the plan, narrowed by any filters. It is not a
   bindable quote, not a guarantee, and not mapped onto recommendation rows or
   CSV output.
