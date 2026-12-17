@@ -227,6 +227,14 @@ func TestArcheraCatalogQuoteSkeletonGuardAndRedaction(t *testing.T) {
 			})
 		}
 	}
+	res := archeraCatalogQuoteResult(&insurance.CatalogRecommendationQuote{
+		Status:        insurance.QuoteStatusUnavailable,
+		Reason:        insurance.Reason("bad " + archeraTestKey),
+		PricingStatus: insurance.CatalogPricingStatus("status " + archeraTestKey),
+	}, archeraTestKey)
+	assert.Equal(t, "bad [redacted]", res.Reason)
+	assert.Equal(t, "status [redacted]", res.PricingStatus)
+
 	_, err := archeraCatalogQuoteRender(&archeraCatalogQuoteOutput{Status: "unavailable"}, "json", `"status": "unavailable"`)
 	require.Error(t, err)
 }

@@ -72,7 +72,7 @@ shows the sanitized HTTP status and message, plus `Retry-After` when given
   commitment type; otherwise `unknown`. `underwriting_allowance` and
   `customer_eligibility` are always `unknown` because the Archera API exposes
   neither.
-- The command also reads plan metadata (`/commitment-plans/<plan-id>`) and
+- The command also reads plan metadata (`/v1/org/<org-id>/commitment-plans/<plan-id>`) and
   reports `is_calculating` in JSON (`Calculating:` in the table) so you can see
   whether Archera is still recomputing the plan.
 - Archera sponsors CUDly development. The command prints the same two

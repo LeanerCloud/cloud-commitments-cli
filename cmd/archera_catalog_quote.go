@@ -148,7 +148,7 @@ func runArcheraCatalogQuote(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return archeraSafeError(err, key)
 	}
-	ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(cmd.Root().Context(), 60*time.Second)
 	defer cancel()
 	quote, err := insurance.QuoteCatalogRecommendation(ctx, client, rec)
 	if err != nil {
@@ -179,12 +179,12 @@ func archeraCatalogQuoteResult(q *insurance.CatalogRecommendationQuote, key stri
 		SponsorshipDisclosure: common.ArcheraSponsorshipDisclosure,
 	}
 	if q.Status == insurance.QuoteStatusQuote && q.Quote != nil {
-		archeraMaskComparisonStrings(reflect.ValueOf(q.Quote).Elem(), key)
 		out.Quote = q.Quote
 		out.Message = "One Archera catalog SKU matched this EC2 RI shape."
-		return out
+	} else {
+		out.Message = archeraQuoteNoQuote + ": " + archeraCatalogMessages[q.Status]
 	}
-	out.Message = archeraQuoteNoQuote + ": " + archeraCatalogMessages[q.Status]
+	archeraMaskComparisonStrings(reflect.ValueOf(&out).Elem(), key)
 	return out
 }
 
