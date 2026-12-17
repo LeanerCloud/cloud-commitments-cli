@@ -47,14 +47,6 @@ func archeraSanitizeN(s string, maxBytes int) string {
 	return b.String()
 }
 
-func archeraSanitizePtr(s *string) *string {
-	if s == nil {
-		return nil
-	}
-	v := archeraSanitize(*s)
-	return &v
-}
-
 // archeraMoney renders an exact decimal via insurance.Decimal and fails loud
 // with insurance.ErrUnrepresentable when r has no finite decimal form. nil is
 // unknown and returns nil so JSON gets null.

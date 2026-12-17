@@ -48,21 +48,21 @@ func init() {
 }
 
 type platformLadderConfig struct {
+	MaxHourlyCommitPerRun      *float64 `json:"max_hourly_commit_per_run,omitempty"`
 	ID                         string   `json:"id"`
 	CloudAccountID             string   `json:"cloud_account_id"`
 	Provider                   string   `json:"provider"`
 	Mode                       string   `json:"mode"`
 	Cadence                    string   `json:"cadence"`
-	MaxHourlyCommitPerRun      *float64 `json:"max_hourly_commit_per_run,omitempty"`
+	CreatedAt                  string   `json:"created_at"`
+	UpdatedAt                  string   `json:"updated_at"`
 	TargetCoverage             float64  `json:"target_coverage"`
 	BufferFraction             float64  `json:"buffer_fraction"`
 	BaselinePercentile         float64  `json:"baseline_percentile"`
+	BufferUtilizationThreshold float64  `json:"buffer_utilization_threshold"`
 	LookbackDays               int      `json:"lookback_days"`
 	MaxActionsPerRun           int      `json:"max_actions_per_run"`
-	BufferUtilizationThreshold float64  `json:"buffer_utilization_threshold"`
 	Enabled                    bool     `json:"enabled"`
-	CreatedAt                  string   `json:"created_at"`
-	UpdatedAt                  string   `json:"updated_at"`
 }
 
 type platformLadderCursor struct {
@@ -71,111 +71,119 @@ type platformLadderCursor struct {
 }
 
 type platformLadderRun struct {
-	ID                string  `json:"id"`
-	ConfigID          string  `json:"config_id"`
-	Status            string  `json:"status"`
-	TotalHourlyCommit string  `json:"total_hourly_commit"`
 	BaselineUSDHr     *string `json:"baseline_usd_hr"`
 	TargetUSDHr       *string `json:"target_usd_hr"`
 	ExistingUSDHr     *string `json:"existing_usd_hr"`
 	GapUSDHr          *string `json:"gap_usd_hr"`
+	ID                string  `json:"id"`
+	ConfigID          string  `json:"config_id"`
+	Status            string  `json:"status"`
+	TotalHourlyCommit string  `json:"total_hourly_commit"`
 	StartedAt         string  `json:"started_at"`
 	CreatedAt         string  `json:"created_at"`
 	Actions           []any   `json:"actions"`
 }
 
 type platformLadderRunPage struct {
-	Runs       []platformLadderRun   `json:"runs"`
 	NextCursor *platformLadderCursor `json:"next_cursor,omitempty"`
+	Runs       []platformLadderRun   `json:"runs"`
 	TotalCount int64                 `json:"total_count"`
 }
 
 type platformLadderTranche struct {
+	ExecutionID   *string `json:"execution_id,omitempty"`
 	ID            string  `json:"id"`
 	RunID         string  `json:"run_id"`
 	ConfigID      string  `json:"config_id"`
-	ExecutionID   *string `json:"execution_id,omitempty"`
 	Layer         string  `json:"layer_type"`
 	Term          string  `json:"term"`
 	Payment       string  `json:"payment_option"`
 	Status        string  `json:"status"`
 	RunStatus     string  `json:"run_status"`
 	AmountUSDHr   string  `json:"amount_usd_hr"`
-	Revision      int64   `json:"revision"`
 	ScheduledDate string  `json:"scheduled_date"`
 	CreatedAt     string  `json:"created_at"`
+	Revision      int64   `json:"revision"`
 }
 
 type platformLadderTimelinePage struct {
-	Events     []platformLadderTranche `json:"events"`
 	NextCursor *platformLadderCursor   `json:"next_cursor,omitempty"`
 	TotalUSDHr string                  `json:"total_usd_hr"`
+	Events     []platformLadderTranche `json:"events"`
 	TotalCount int64                   `json:"total_count"`
 }
 
+type platformLadderEnv struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	origin *url.URL
+	key    insurance.Secret
+	format string
+}
+
 func runPlatformLadderConfigs(cmd *cobra.Command, _ []string) error {
-	ctx, cancel, format, origin, key, err := platformLadderSetup(cmd)
-	defer cancel()
+	env, err := platformLadderSetup(cmd)
+	defer env.cancel()
 	if err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
-	body, err := platformFetchBytes(ctx, origin, "/api/ladder/configs", nil, key, "platform ladder")
+	body, err := platformFetchBytes(env.ctx, env.origin, "/api/ladder/configs", nil, env.key, "platform ladder")
 	if err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
 	var page struct {
 		Configs []platformLadderConfig `json:"configs"`
 	}
 	if err := decodePlatformJSON(body, &page); err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
-	return platformLadderEmit(ctx, cmd.OutOrStdout(), page, renderConfigsTable(page.Configs), format, key)
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), page, renderConfigsTable(page.Configs), env.format, env.key)
 }
 
 func runPlatformLadderRuns(cmd *cobra.Command, _ []string) error {
-	ctx, cancel, format, origin, key, err := platformLadderSetup(cmd)
-	defer cancel()
+	env, err := platformLadderSetup(cmd)
+	defer env.cancel()
 	if err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
 	q, err := platformLadderQuery(cmd, true)
 	if err != nil {
 		return err
 	}
-	body, err := platformFetchBytes(ctx, origin, "/api/ladder/runs", q, key, "platform ladder")
+	body, err := platformFetchBytes(env.ctx, env.origin, "/api/ladder/runs", q, env.key, "platform ladder")
 	if err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
 	var page platformLadderRunPage
 	if err := decodePlatformJSON(body, &page); err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
-	return platformLadderEmit(ctx, cmd.OutOrStdout(), page, renderRunsTable(page), format, key)
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), page, renderRunsTable(page), env.format, env.key)
 }
 
 func runPlatformLadderRun(cmd *cobra.Command, args []string) error {
-	ctx, cancel, format, origin, key, err := platformLadderSetup(cmd)
-	defer cancel()
+	env, err := platformLadderSetup(cmd)
+	defer env.cancel()
 	if err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
 	q, err := platformLadderQuery(cmd, false)
 	if err != nil {
 		return err
 	}
 	for range platformLadderMaxPages {
-		body, err := platformFetchBytes(ctx, origin, "/api/ladder/runs", q, key, "platform ladder")
+		body, err := platformFetchBytes(env.ctx, env.origin, "/api/ladder/runs", q, env.key, "platform ladder")
 		if err != nil {
-			return platformPlanResultError(ctx, err)
+			return platformPlanResultError(env.ctx, err)
 		}
 		var page platformLadderRunPage
 		if err := decodePlatformJSON(body, &page); err != nil {
-			return platformPlanResultError(ctx, err)
+			return platformPlanResultError(env.ctx, err)
 		}
 		for i := range page.Runs {
 			if strings.EqualFold(page.Runs[i].ID, args[0]) {
 				run := page.Runs[i]
-				return platformLadderEmit(ctx, cmd.OutOrStdout(), run, renderRunsTable(platformLadderRunPage{Runs: []platformLadderRun{run}, TotalCount: 1}), format, key)
+				return platformLadderEmit(env.ctx, cmd.OutOrStdout(), run, renderRunsTable(platformLadderRunPage{Runs: []platformLadderRun{run}, TotalCount: 1}), env.format, env.key)
 			}
 		}
 		if page.NextCursor == nil {
@@ -188,48 +196,56 @@ func runPlatformLadderRun(cmd *cobra.Command, args []string) error {
 }
 
 func runPlatformLadderTranches(cmd *cobra.Command, _ []string) error {
-	ctx, cancel, format, origin, key, err := platformLadderSetup(cmd)
-	defer cancel()
+	env, err := platformLadderSetup(cmd)
+	defer env.cancel()
 	if err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
 	q, err := platformLadderQuery(cmd, true)
 	if err != nil {
 		return err
 	}
-	body, err := platformFetchBytes(ctx, origin, "/api/ladder/tranches", q, key, "platform ladder")
+	body, err := platformFetchBytes(env.ctx, env.origin, "/api/ladder/tranches", q, env.key, "platform ladder")
 	if err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
 	var page platformLadderTimelinePage
 	if err := decodePlatformJSON(body, &page); err != nil {
-		return platformPlanResultError(ctx, err)
+		return platformPlanResultError(env.ctx, err)
 	}
-	return platformLadderEmit(ctx, cmd.OutOrStdout(), page, renderTranchesTable(page), format, key)
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), page, renderTranchesTable(page), env.format, env.key)
 }
 
-func platformLadderSetup(cmd *cobra.Command) (context.Context, context.CancelFunc, string, *url.URL, insurance.Secret, error) {
+func platformLadderSetup(cmd *cobra.Command) (platformLadderEnv, error) {
 	ctx, cancel := context.WithTimeout(cmd.Root().Context(), 30*time.Second)
+	env := platformLadderEnv{ctx: ctx, cancel: cancel}
 	format, err := cmd.Flags().GetString("format")
 	if err != nil {
-		return ctx, cancel, "", nil, insurance.Secret{}, err
+		return env, err
 	}
 	if format != "table" && format != "json" {
-		return ctx, cancel, "", nil, insurance.Secret{}, errors.New("--format must be table or json")
+		return env, errors.New("--format must be table or json")
 	}
 	origin, key, err := platformPlanSettings()
 	if err != nil {
-		return ctx, cancel, "", nil, insurance.Secret{}, err
+		return env, err
 	}
-	return ctx, cancel, format, origin, key, nil
+	env.origin, env.key, env.format = origin, key, format
+	return env, nil
 }
 
 func platformLadderQuery(cmd *cobra.Command, allowCursor bool) (url.Values, error) {
-	accountID, _ := cmd.Flags().GetString("account-id")
-	if _, err := archeraQuoteText("account-id", accountID); err != nil {
+	accountID, err := cmd.Flags().GetString("account-id")
+	if err != nil {
 		return nil, err
 	}
-	provider, _ := cmd.Flags().GetString("provider")
+	if _, textErr := archeraQuoteText("account-id", accountID); textErr != nil {
+		return nil, textErr
+	}
+	provider, err := cmd.Flags().GetString("provider")
+	if err != nil {
+		return nil, err
+	}
 	if provider != "aws" && provider != "azure" && provider != "gcp" {
 		return nil, errors.New("--provider must be aws, azure, or gcp")
 	}
@@ -237,8 +253,18 @@ func platformLadderQuery(cmd *cobra.Command, allowCursor bool) (url.Values, erro
 	if !allowCursor {
 		return q, nil
 	}
-	afterCreated, _ := cmd.Flags().GetString("after-created-at")
-	afterID, _ := cmd.Flags().GetString("after-id")
+	return addPlatformLadderCursor(cmd, q)
+}
+
+func addPlatformLadderCursor(cmd *cobra.Command, q url.Values) (url.Values, error) {
+	afterCreated, err := cmd.Flags().GetString("after-created-at")
+	if err != nil {
+		return nil, err
+	}
+	afterID, err := cmd.Flags().GetString("after-id")
+	if err != nil {
+		return nil, err
+	}
 	if (afterCreated == "") != (afterID == "") {
 		return nil, errors.New("--after-created-at and --after-id must be supplied together")
 	}
@@ -275,7 +301,8 @@ func platformLadderEmit(ctx context.Context, w io.Writer, value any, table []byt
 	if platformPlanContainsKey(string(encoded), key) {
 		return errors.New("platform ladder result withheld because it contains the configured credential")
 	}
-	output := append(encoded, '\n')
+	output := encoded
+	output = append(output, '\n')
 	if format == "table" {
 		if platformPlanContainsKey(string(table), key) {
 			return errors.New("platform ladder result withheld because it contains the configured credential")
@@ -291,7 +318,8 @@ func platformLadderEmit(ctx context.Context, w io.Writer, value any, table []byt
 func renderConfigsTable(configs []platformLadderConfig) []byte {
 	var b bytes.Buffer
 	_, _ = fmt.Fprintln(&b, "ID\tACCOUNT\tPROVIDER\tENABLED\tMODE\tCADENCE\tTARGET_PCT")
-	for _, c := range configs {
+	for i := range configs {
+		c := &configs[i]
 		_, _ = fmt.Fprintf(&b, "%s\t%s\t%s\t%t\t%s\t%s\t%g\n",
 			archeraSanitize(c.ID), archeraSanitize(c.CloudAccountID), archeraSanitize(c.Provider),
 			c.Enabled, archeraSanitize(c.Mode), archeraSanitize(c.Cadence), c.TargetCoverage)

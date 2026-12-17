@@ -56,8 +56,8 @@ func runLadderPlan(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	if err := plan.ValidateRunCaps(cfg); err != nil {
-		return err
+	if capErr := plan.ValidateRunCaps(cfg); capErr != nil {
+		return capErr
 	}
 	dto, err := ladder.BuildPlanDTO(plan)
 	if err != nil {
@@ -121,12 +121,12 @@ type ladderConfigJSON struct {
 }
 
 type ladderPlanInputJSON struct {
-	Scope    ladder.ScopeDTO           `json:"scope"`
-	Now      string                    `json:"now"`
 	Target   *string                   `json:"target"`
-	Baseline ladder.BaselineSummaryDTO `json:"baseline"`
 	Result   *ladderAllocateResJSON    `json:"result"`
 	Tranches *ladderTrancheResultJSON  `json:"tranches"`
+	Scope    ladder.ScopeDTO           `json:"scope"`
+	Now      string                    `json:"now"`
+	Baseline ladder.BaselineSummaryDTO `json:"baseline"`
 }
 
 type ladderAllocateResJSON struct {
@@ -235,8 +235,8 @@ func (r *ladderAllocateResJSON) toAllocateResult() (*ladder.AllocateResult, erro
 		gap, gErr := parseOptionalRat(fmt.Sprintf("allocations[%d].gap_usd_per_hour", i), a.GapUSDPerHour)
 		od, oErr := parseOptionalRat(fmt.Sprintf("allocations[%d].on_demand_equivalent_usd_per_hour", i), a.OnDemandEquivalentUSDPerHour)
 		rate, rErr := parseOptionalRat(fmt.Sprintf("allocations[%d].rate", i), a.Rate)
-		if err := errors.Join(gErr, oErr, rErr); err != nil {
-			return nil, err
+		if joinErr := errors.Join(gErr, oErr, rErr); joinErr != nil {
+			return nil, joinErr
 		}
 		allocs = append(allocs, ladder.Allocation{
 			Layer: ladder.LayerType(a.Layer), Family: a.Family,
@@ -257,7 +257,8 @@ func (r *ladderAllocateResJSON) toAllocateResult() (*ladder.AllocateResult, erro
 
 func convertLadderActions(kind string, src []ladder.PlannedActionDTO) ([]ladder.PlannedAction, error) {
 	out := make([]ladder.PlannedAction, 0, len(src))
-	for i, a := range src {
+	for i := range src {
+		a := &src[i]
 		amt, err := parseOptionalRat(fmt.Sprintf("%s[%d].amount_usd_per_hour", kind, i), a.AmountUSDPerHour)
 		if err != nil {
 			return nil, err
@@ -276,7 +277,8 @@ func (t *ladderTrancheResultJSON) toTrancheResult() (*ladder.TrancheResult, erro
 		return nil, errors.New("plan_input.tranches is required")
 	}
 	tranches := make([]ladder.Tranche, 0, len(t.Tranches))
-	for i, tr := range t.Tranches {
+	for i := range t.Tranches {
+		tr := &t.Tranches[i]
 		fireAfter, err := time.Parse(time.RFC3339Nano, tr.FireAfter)
 		if err != nil {
 			return nil, fmt.Errorf("tranches[%d].fire_after: %w", i, err)
@@ -314,12 +316,14 @@ func writeLadderPlanOutput(w io.Writer, dto *ladder.PlanSummaryDTO, format strin
 		archeraStr(dto.TargetUSDPerHour), archeraStr(dto.ExistingUSDPerHour), archeraStr(dto.GapUSDPerHour), dto.IsNoOp)
 	p("Immediate purchase: %s USD/hr   Total planned: %s USD/hr",
 		dto.ImmediatePurchaseUSDPerHour, dto.TotalPlannedUSDPerHour)
-	for _, ls := range dto.LayerSummaries {
+	for i := range dto.LayerSummaries {
+		ls := &dto.LayerSummaries[i]
 		p("Layer %s: immediate %s, scheduled %s, total %s (tranches %d, holds %d, reshape %t)",
 			archeraSanitize(ls.Layer), ls.ImmediatePurchaseUSDPerHour,
 			ls.ScheduledTranchesUSDPerHour, ls.TotalPlannedUSDPerHour, ls.TrancheCount, ls.HoldCount, ls.ReshapeRecommended)
 	}
-	for _, a := range dto.Actions {
+	for i := range dto.Actions {
+		a := &dto.Actions[i]
 		p("Action %s (%s): amount %s, rationale: %s",
 			a.Action, archeraSanitize(a.Layer), archeraStr(a.AmountUSDPerHour), archeraSanitize(a.Rationale))
 	}
