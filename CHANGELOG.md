@@ -7,9 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- `archera-catalog-quote` command: read-only, opt-in Beta v1 Archera catalog
+  quote for an EC2 RI shape over `pkg/insurance` (spec-derived; requires `#798`
+  live verification). See `docs/cli/archera-catalog-quote.md`.
+- `ladder plan` command: offline commitment ladder planning and run-cap
+  validation over `pkg/ladder` (`--input-json`, `--format table|json`),
+  emitting canonical `PlanSummaryDTO`.
+- `platform-ladder` command (`configs`, `runs`, `run <id>`, `tranches`):
+  read-only inspection of platform `/api/ladder/*` endpoints using
+  `CUDLY_PLATFORM_URL` and `CUDLY_PLATFORM_USER_API_KEY`.
 - `archera-comparison` command: a read-only, default-off comparison of an
   Archera commitment plan (table or JSON). See `docs/cli/archera-comparison.md`
-  (#2156).
+  (#2156). Now converges JSON output onto `insurance.ComparisonDTO`, fetches
+  plan metadata for `is_calculating`, fails loud on unrepresentable decimals via
+  `insurance.Decimal`, and enforces the JSON key-skeleton guard.
 - `archera-recommendation-quote` command: a read-only, default-off Archera quote
   for one recommendation, shown only on an exact match (table or JSON). See
   `docs/cli/archera-recommendation-quote.md`.

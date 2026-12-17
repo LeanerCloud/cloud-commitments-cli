@@ -5,9 +5,13 @@ This section documents the full CLI surface of the `cudly` binary. The Makefile 
 - **root** (`ri-helper`, invoked via the `cudly` binary) - the main RI/SP analysis and purchase command
 - **configure-azure** - bootstrap Azure Service Principal credentials
 - **configure-gcp** - bootstrap GCP Service Account credentials
-- **archera-comparison** - read-only vendor comparison with optional filters
+- **archera-comparison** - [read-only vendor comparison](archera-comparison.md) with optional filters and `is_calculating` status
 - **archera-line-items** - [discover vendor line-item UUIDs](archera-line-items.md)
 - **archera-recommendation-quote** - [read-only quote for one recommendation](archera-recommendation-quote.md)
+- **archera-catalog-quote** - [read-only Beta catalog quote for an EC2 RI shape](archera-catalog-quote.md)
+- **ladder plan** - build and validate a commitment ladder plan from JSON input (`--input-json`, `--format table|json`)
+- **platform-plan** - [inspect a saved platform plan](platform-plan.md)
+- **platform-ladder** - inspect saved platform ladder `configs`, `runs`, `run <id>`, and `tranches` over `/api/ladder/*`
 
 ## Topic pages
 
