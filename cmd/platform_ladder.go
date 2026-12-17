@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/insurance"
@@ -22,7 +21,7 @@ func init() {
 	configsCmd := &cobra.Command{Use: "configs", Short: "List saved platform ladder configurations", Args: cobra.NoArgs, SilenceUsage: true, SilenceErrors: true, RunE: runPlatformLadderConfigs}
 	runsCmd := &cobra.Command{Use: "runs", Short: "List platform ladder runs for an account", Args: cobra.NoArgs, SilenceUsage: true, SilenceErrors: true, RunE: runPlatformLadderRuns}
 	runCmd := &cobra.Command{
-		Use: "run <id>", Short: "Show one platform ladder run by ID", SilenceUsage: true, SilenceErrors: true, RunE: runPlatformLadderRun,
+		Use: "run <id>", Short: "Show one platform ladder run and its tranches by ID", SilenceUsage: true, SilenceErrors: true, RunE: runPlatformLadderRun,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 1 {
 				return errors.New("platform-ladder run requires exactly one run UUID")
@@ -36,11 +35,9 @@ func init() {
 		c.Flags().String("format", "table", "Output format: table or json")
 		group.AddCommand(c)
 	}
-	for _, c := range []*cobra.Command{runsCmd, runCmd, tranchesCmd} {
+	for _, c := range []*cobra.Command{runsCmd, tranchesCmd} {
 		c.Flags().String("account-id", "", "Platform cloud account ID (required)")
 		c.Flags().String("provider", "", "Cloud provider: aws, azure, or gcp (required)")
-	}
-	for _, c := range []*cobra.Command{runsCmd, tranchesCmd} {
 		c.Flags().String("after-created-at", "", "Pagination cursor timestamp (RFC3339)")
 		c.Flags().String("after-id", "", "Pagination cursor UUID")
 	}
@@ -82,6 +79,11 @@ type platformLadderRun struct {
 	StartedAt         string  `json:"started_at"`
 	CreatedAt         string  `json:"created_at"`
 	Actions           []any   `json:"actions"`
+}
+
+type platformLadderRunDetail struct {
+	Tranches []platformLadderTranche `json:"tranches"`
+	platformLadderRun
 }
 
 type platformLadderRunPage struct {
@@ -146,19 +148,24 @@ func runPlatformLadderRuns(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return platformPlanResultError(env.ctx, err)
 	}
-	q, err := platformLadderQuery(cmd, true)
+	q, err := platformLadderQuery(cmd)
 	if err != nil {
 		return err
 	}
-	body, err := platformFetchBytes(env.ctx, env.origin, "/api/ladder/runs", q, env.key, "platform ladder")
+	var combined platformLadderRunPage
+	err = fetchPlatformLadderPages(env, "/api/ladder/runs", "runs", q, func(body []byte) (*platformLadderCursor, error) {
+		var page platformLadderRunPage
+		if decErr := decodePlatformJSON(body, &page); decErr != nil {
+			return nil, decErr
+		}
+		combined.Runs = append(combined.Runs, page.Runs...)
+		combined.TotalCount = page.TotalCount
+		return page.NextCursor, nil
+	})
 	if err != nil {
 		return platformPlanResultError(env.ctx, err)
 	}
-	var page platformLadderRunPage
-	if err := decodePlatformJSON(body, &page); err != nil {
-		return platformPlanResultError(env.ctx, err)
-	}
-	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), page, renderRunsTable(page), env.format, env.key)
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), combined, renderRunsTable(combined), env.format, env.key)
 }
 
 func runPlatformLadderRun(cmd *cobra.Command, args []string) error {
@@ -167,32 +174,15 @@ func runPlatformLadderRun(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return platformPlanResultError(env.ctx, err)
 	}
-	q, err := platformLadderQuery(cmd, false)
+	body, err := platformFetchBytes(env.ctx, env.origin, "/api/ladder/runs/"+args[0], nil, env.key, "platform ladder")
 	if err != nil {
-		return err
+		return platformPlanResultError(env.ctx, err)
 	}
-	for range platformLadderMaxPages {
-		body, err := platformFetchBytes(env.ctx, env.origin, "/api/ladder/runs", q, env.key, "platform ladder")
-		if err != nil {
-			return platformPlanResultError(env.ctx, err)
-		}
-		var page platformLadderRunPage
-		if err := decodePlatformJSON(body, &page); err != nil {
-			return platformPlanResultError(env.ctx, err)
-		}
-		for i := range page.Runs {
-			if strings.EqualFold(page.Runs[i].ID, args[0]) {
-				run := page.Runs[i]
-				return platformLadderEmit(env.ctx, cmd.OutOrStdout(), run, renderRunsTable(platformLadderRunPage{Runs: []platformLadderRun{run}, TotalCount: 1}), env.format, env.key)
-			}
-		}
-		if page.NextCursor == nil {
-			break
-		}
-		q.Set("after_created_at", page.NextCursor.CreatedAt)
-		q.Set("after_id", page.NextCursor.ID)
+	var detail platformLadderRunDetail
+	if err := decodePlatformJSON(body, &detail); err != nil {
+		return platformPlanResultError(env.ctx, err)
 	}
-	return errors.New("platform ladder run not found")
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), detail, renderRunDetailTable(detail), env.format, env.key)
 }
 
 func runPlatformLadderTranches(cmd *cobra.Command, _ []string) error {
@@ -201,19 +191,66 @@ func runPlatformLadderTranches(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return platformPlanResultError(env.ctx, err)
 	}
-	q, err := platformLadderQuery(cmd, true)
+	q, err := platformLadderQuery(cmd)
 	if err != nil {
 		return err
 	}
-	body, err := platformFetchBytes(env.ctx, env.origin, "/api/ladder/tranches", q, env.key, "platform ladder")
+	var combined platformLadderTimelinePage
+	err = fetchPlatformLadderPages(env, "/api/ladder/tranches", "tranches", q, func(body []byte) (*platformLadderCursor, error) {
+		var page platformLadderTimelinePage
+		if decErr := decodePlatformJSON(body, &page); decErr != nil {
+			return nil, decErr
+		}
+		combined.Events = append(combined.Events, page.Events...)
+		combined.TotalCount = page.TotalCount
+		combined.TotalUSDHr = page.TotalUSDHr
+		return page.NextCursor, nil
+	})
 	if err != nil {
 		return platformPlanResultError(env.ctx, err)
 	}
-	var page platformLadderTimelinePage
-	if err := decodePlatformJSON(body, &page); err != nil {
-		return platformPlanResultError(env.ctx, err)
+	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), combined, renderTranchesTable(combined), env.format, env.key)
+}
+
+func fetchPlatformLadderPages(env platformLadderEnv, endpoint, kind string, q url.Values, onPage func([]byte) (*platformLadderCursor, error)) error {
+	seen := map[platformLadderCursor]bool{}
+	if q.Has("after_created_at") && q.Has("after_id") {
+		seen[platformLadderCursor{CreatedAt: q.Get("after_created_at"), ID: q.Get("after_id")}] = true
 	}
-	return platformLadderEmit(env.ctx, cmd.OutOrStdout(), page, renderTranchesTable(page), env.format, env.key)
+	for range platformLadderMaxPages {
+		body, err := platformFetchBytes(env.ctx, env.origin, endpoint, q, env.key, "platform ladder")
+		if err != nil {
+			return err
+		}
+		next, err := onPage(body)
+		if err != nil {
+			return err
+		}
+		if next == nil {
+			return nil
+		}
+		if err := validatePlatformLadderCursor(*next); err != nil {
+			return fmt.Errorf("platform ladder %s %w", kind, err)
+		}
+		if seen[*next] {
+			return fmt.Errorf("platform ladder %s cursor did not advance", kind)
+		}
+		seen[*next] = true
+		q.Set("after_created_at", next.CreatedAt)
+		q.Set("after_id", next.ID)
+	}
+	return fmt.Errorf("platform ladder %s exceeded %d pages", kind, platformLadderMaxPages)
+}
+
+func validatePlatformLadderCursor(c platformLadderCursor) error {
+	stamp, err := time.Parse(time.RFC3339Nano, c.CreatedAt)
+	if err != nil || stamp.IsZero() {
+		return errors.New("returned invalid cursor timestamp")
+	}
+	if validateAzureUUID(c.ID, "next_cursor.id") != nil {
+		return errors.New("returned invalid cursor ID")
+	}
+	return nil
 }
 
 func platformLadderSetup(cmd *cobra.Command) (platformLadderEnv, error) {
@@ -234,7 +271,7 @@ func platformLadderSetup(cmd *cobra.Command) (platformLadderEnv, error) {
 	return env, nil
 }
 
-func platformLadderQuery(cmd *cobra.Command, allowCursor bool) (url.Values, error) {
+func platformLadderQuery(cmd *cobra.Command) (url.Values, error) {
 	accountID, err := cmd.Flags().GetString("account-id")
 	if err != nil {
 		return nil, err
@@ -249,11 +286,7 @@ func platformLadderQuery(cmd *cobra.Command, allowCursor bool) (url.Values, erro
 	if provider != "aws" && provider != "azure" && provider != "gcp" {
 		return nil, errors.New("--provider must be aws, azure, or gcp")
 	}
-	q := url.Values{"account_id": {accountID}, "provider": {provider}}
-	if !allowCursor {
-		return q, nil
-	}
-	return addPlatformLadderCursor(cmd, q)
+	return addPlatformLadderCursor(cmd, url.Values{"account_id": {accountID}, "provider": {provider}})
 }
 
 func addPlatformLadderCursor(cmd *cobra.Command, q url.Values) (url.Values, error) {
@@ -269,8 +302,9 @@ func addPlatformLadderCursor(cmd *cobra.Command, q url.Values) (url.Values, erro
 		return nil, errors.New("--after-created-at and --after-id must be supplied together")
 	}
 	if afterCreated != "" {
-		if _, err := time.Parse(time.RFC3339Nano, afterCreated); err != nil {
-			return nil, errors.New("--after-created-at must be an RFC3339 timestamp")
+		stamp, err := time.Parse(time.RFC3339Nano, afterCreated)
+		if err != nil || stamp.IsZero() {
+			return nil, errors.New("--after-created-at must be a valid non-zero RFC3339 timestamp")
 		}
 		if err := validateAzureUUID(afterID, "after-id"); err != nil {
 			return nil, err
@@ -329,24 +363,42 @@ func renderConfigsTable(configs []platformLadderConfig) []byte {
 
 func renderRunsTable(page platformLadderRunPage) []byte {
 	var b bytes.Buffer
-	_, _ = fmt.Fprintf(&b, "Total: %d\nID\tSTATUS\tCOMMIT_USD_HR\tTARGET\tEXISTING\tGAP\tCREATED_AT\n", page.TotalCount)
-	for i := range page.Runs {
-		r := &page.Runs[i]
-		_, _ = fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+	_, _ = fmt.Fprintf(&b, "Total: %d\n", page.TotalCount)
+	writeRunRows(&b, page.Runs)
+	return b.Bytes()
+}
+
+func renderRunDetailTable(detail platformLadderRunDetail) []byte {
+	var b bytes.Buffer
+	writeRunRows(&b, []platformLadderRun{detail.platformLadderRun})
+	_, _ = fmt.Fprintf(&b, "Tranches: %d\n", len(detail.Tranches))
+	writeTrancheRows(&b, detail.Tranches)
+	return b.Bytes()
+}
+
+func writeRunRows(b *bytes.Buffer, runs []platformLadderRun) {
+	_, _ = fmt.Fprintln(b, "ID\tSTATUS\tCOMMIT_USD_HR\tTARGET\tEXISTING\tGAP\tCREATED_AT")
+	for i := range runs {
+		r := &runs[i]
+		_, _ = fmt.Fprintf(b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			archeraSanitize(r.ID), archeraSanitize(r.Status), archeraSanitize(r.TotalHourlyCommit),
 			archeraStr(r.TargetUSDHr), archeraStr(r.ExistingUSDHr), archeraStr(r.GapUSDHr), archeraSanitize(r.CreatedAt))
 	}
-	return b.Bytes()
 }
 
 func renderTranchesTable(page platformLadderTimelinePage) []byte {
 	var b bytes.Buffer
-	_, _ = fmt.Fprintf(&b, "Total: %d   Total USD/hr: %s\nID\tRUN_ID\tLAYER\tTERM\tPAYMENT\tAMOUNT_USD_HR\tSTATUS\tSCHEDULED\n", page.TotalCount, archeraSanitize(page.TotalUSDHr))
-	for i := range page.Events {
-		e := &page.Events[i]
-		_, _ = fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+	_, _ = fmt.Fprintf(&b, "Total: %d   Total USD/hr: %s\n", page.TotalCount, archeraSanitize(page.TotalUSDHr))
+	writeTrancheRows(&b, page.Events)
+	return b.Bytes()
+}
+
+func writeTrancheRows(b *bytes.Buffer, events []platformLadderTranche) {
+	_, _ = fmt.Fprintln(b, "ID\tRUN_ID\tLAYER\tTERM\tPAYMENT\tAMOUNT_USD_HR\tSTATUS\tSCHEDULED")
+	for i := range events {
+		e := &events[i]
+		_, _ = fmt.Fprintf(b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			archeraSanitize(e.ID), archeraSanitize(e.RunID), archeraSanitize(e.Layer), archeraSanitize(e.Term),
 			archeraSanitize(e.Payment), archeraSanitize(e.AmountUSDHr), archeraSanitize(e.Status), archeraSanitize(e.ScheduledDate))
 	}
-	return b.Bytes()
 }
