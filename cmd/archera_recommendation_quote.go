@@ -303,9 +303,22 @@ func archeraJSONHasKey(encoded []byte, key string) bool {
 	if strings.Contains(archeraSkeleton(string(encoded)), want) {
 		return true
 	}
+	texts, ok := archeraJSONTexts(encoded)
+	if !ok {
+		return true
+	}
+	for _, t := range texts {
+		if strings.Contains(archeraSkeleton(t), want) {
+			return true
+		}
+	}
+	return false
+}
+
+func archeraJSONTexts(encoded []byte) ([]string, bool) {
 	var decoded any
 	if json.Unmarshal(encoded, &decoded) != nil {
-		return true
+		return nil, false
 	}
 	var texts []string
 	var walk func(v any)
@@ -325,12 +338,7 @@ func archeraJSONHasKey(encoded []byte, key string) bool {
 		}
 	}
 	walk(decoded)
-	for _, t := range texts {
-		if strings.Contains(archeraSkeleton(t), want) {
-			return true
-		}
-	}
-	return false
+	return texts, true
 }
 
 // archeraSkeleton drops every rune that can hide or space out a key: control,
