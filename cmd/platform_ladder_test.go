@@ -170,3 +170,34 @@ func TestPlatformLadderValidationPaginationAndRedaction(t *testing.T) {
 		assert.Empty(t, out)
 	})
 }
+
+func TestPlatformLadderRejectsNonAWSProviderClientSide(t *testing.T) {
+	platformPlanEnv(t)
+	acct := "22222222-2222-4222-8222-222222222222"
+	seen := platformLadderMock(t, func(*http.Request) (int, string) { return 200, platformLadderRunsFixture })
+	for _, provider := range []string{"azure", "gcp"} {
+		for _, sub := range []string{"runs", "tranches"} {
+			out, sinks, err := runPlatformLadder(t, "platform-ladder", sub, "--account-id", acct, "--provider", provider)
+			require.ErrorContains(t, err, "AWS")
+			assert.Empty(t, out+sinks)
+		}
+	}
+	assert.Empty(t, *seen)
+}
+
+func TestPlatformLadderSanitizesRampScheduleKeysAndValues(t *testing.T) {
+	platformPlanEnv(t)
+	hostile := "{\"ste\\u202eps\\u0007\":[{\"af\\u202eter\":\"1\\u202e2\\u001b[31m\",\"nested\":{\"k\\u0001ey\":[\"v\\u0085al\"]}}]}"
+	body := strings.Replace(platformLadderConfigsFixture, `{"steps":[{"after_days":0,"fraction":1}]}`, hostile, 1)
+	require.NotEqual(t, platformLadderConfigsFixture, body)
+	platformLadderMock(t, func(*http.Request) (int, string) { return 200, body })
+	out, sinks, err := runPlatformLadder(t, "platform-ladder", "configs", "--format", "json")
+	require.NoError(t, err)
+	assert.Empty(t, sinks)
+	for _, bad := range []string{"\u202e", `\u202e`, "\u0007", `\u0007`, "\u001b", `\u001b`, `\u0001`, `\u0085`} {
+		assert.NotContains(t, out, bad)
+	}
+	for _, want := range []string{`"steps"`, `"after"`, `"12`, `"key"`, `"val"`} {
+		assert.Contains(t, out, want)
+	}
+}

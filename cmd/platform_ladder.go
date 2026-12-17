@@ -40,7 +40,7 @@ func init() {
 	}
 	for _, c := range []*cobra.Command{runsCmd, tranchesCmd} {
 		c.Flags().String("account-id", "", "Platform cloud account ID (required)")
-		c.Flags().String("provider", "", "Cloud provider: aws, azure, or gcp (required)")
+		c.Flags().String("provider", "", "Cloud provider: aws only (required)")
 		c.Flags().String("after-created-at", "", "Pagination cursor timestamp (RFC3339)")
 		c.Flags().String("after-id", "", "Pagination cursor UUID")
 	}
@@ -316,8 +316,8 @@ func platformLadderQuery(cmd *cobra.Command) (url.Values, error) {
 	if err != nil {
 		return nil, err
 	}
-	if provider != "aws" && provider != "azure" && provider != "gcp" {
-		return nil, errors.New("--provider must be aws, azure, or gcp")
+	if provider != "aws" {
+		return nil, errors.New("--provider must be aws: the platform ladder timeline is AWS-only (non-AWS accounts return 501)")
 	}
 	return addPlatformLadderCursor(cmd, url.Values{"account_id": {accountID}, "provider": {provider}})
 }
