@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/LeanerCloud/cloud-commitments-go/pkg/ladder"
+	"github.com/LeanerCloud/cloud-commitments-go/pkg/ladder/laddertest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,9 +33,7 @@ func runLadderCmd(t *testing.T, args ...string) (string, error) {
 func TestLadderPlanJSONParityAndTable(t *testing.T) {
 	out, err := runLadderCmd(t, "plan", "--input-json", "testdata/ladder_plan_input.json", "--format", "json")
 	require.NoError(t, err)
-	want, err := os.ReadFile("testdata/ladder_plan_summary.golden.json")
-	require.NoError(t, err)
-	assert.JSONEq(t, string(want), out)
+	assert.JSONEq(t, string(laddertest.PlanSummaryDTOGolden), out)
 
 	var dto ladder.PlanSummaryDTO
 	require.NoError(t, json.Unmarshal([]byte(out), &dto))
