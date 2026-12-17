@@ -1,56 +1,54 @@
 {
-  "title": "Archera commitment plan comparison (read-only)",
-  "plan_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-  "fetched_at": "<fetched>",
+  "current": {
+    "monthly_730h_commitment_cost_total": "101",
+    "monthly_730h_cloud_provider_cost": "102",
+    "monthly_730h_archera_premium": "103.1234567890123456789",
+    "monthly_730h_gross_savings": "104",
+    "monthly_730h_net_savings": "105",
+    "monthly_730h_covered_on_demand_cost": "106",
+    "upfront_one_time_cost": "107"
+  },
   "currency": null,
   "is_calculating": false,
-  "premium_included": true,
-  "monthly_basis": "730-hour monthly rate",
-  "upfront_basis": "one-time",
-  "plan_wide_note": "This comparison covers the whole Archera plan. It is not mapped onto CUDly recommendation rows or recommendation CSV output.",
-  "caveat": "A plan comparison is a hypothetical rollup, never a bindable insurance quote, and never a purchase. An insured target of 100% is a requested target subject to Archera underwriting allowances, not a guarantee. The API exposes no per-line product support or allowance verdict, so product support and allowance are shown as unknown unless Archera's documentation says otherwise.",
-  "current_totals": {
-    "monthly_rate_730h": {
-      "commitment_cost_total": "101",
-      "cloud_provider_cost": "102",
-      "premium": "103.1234567890123456789",
-      "gross_savings": "104",
-      "net_savings": "105",
-      "covered_on_demand_cost": "106"
-    },
-    "upfront_cost_one_time": "107"
-  },
-  "hypothetical_totals": [
+  "basis_note": "Monthly figures are 730-hour monthly rates; the Archera premium is already included in commitment cost totals; upfront figures are one-time amounts and are never summed with monthly rates.",
+  "fetched_at": "<fetched>",
+  "currency_note": "currency not provided by Archera",
+  "title": "Archera commitment plan comparison (read-only)",
+  "delta_basis_note": "Hypothetical deltas compare against the current plan, not against on-demand.",
+  "plan_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "non_gating_disclosure": "This is entirely optional. CUDly's purchase and management features work fully without Archera.",
+  "sponsorship_disclosure": "For full disclosure, Archera sponsors CUDly's Open Source development from a fraction of their insurance premiums.",
+  "hypotheticals": [
     {
       "contract_term": "one_year_gris",
       "payment_option": "no_upfront",
       "totals": {
-        "monthly_rate_730h": {
-          "commitment_cost_total": "201",
-          "cloud_provider_cost": "202",
-          "premium": "203",
-          "gross_savings": "204",
-          "net_savings": "205",
-          "covered_on_demand_cost": "206"
-        },
-        "upfront_cost_one_time": "207"
+        "monthly_730h_commitment_cost_total": "201",
+        "monthly_730h_cloud_provider_cost": "202",
+        "monthly_730h_archera_premium": "203",
+        "monthly_730h_gross_savings": "204",
+        "monthly_730h_net_savings": "205",
+        "monthly_730h_covered_on_demand_cost": "206",
+        "upfront_one_time_cost": "207"
       },
-      "delta_monthly_net_savings": "208",
-      "delta_monthly_commitment_cost": "209",
-      "delta_upfront_cost": "210",
+      "delta_vs_current": {
+        "monthly_730h_net_savings": "208",
+        "monthly_730h_commitment_cost": "209",
+        "upfront_one_time_cost": "210"
+      },
       "line_items": [
         {
-          "line_item_id": "60000000-0000-4000-8000-0000000000b1[31m",
           "actual_term": "six_month_gris",
           "actual_payment_option": "partial_upfront",
           "actual_commitment_type": "aws/AmazonEC2[31m",
+          "line_item_id": "60000000-0000-4000-8000-0000000000b1[31m",
           "reason": "fallback_closest_shorter"
         },
         {
-          "line_item_id": "61000000-0000-4000-8000-0000000000b3",
           "actual_term": "one_year_gris",
           "actual_payment_option": "all_upfront",
           "actual_commitment_type": "aws/AmazonRDS",
+          "line_item_id": "61000000-0000-4000-8000-0000000000b3",
           "reason": "exact_match"
         }
       ]
@@ -59,25 +57,25 @@
       "contract_term": null,
       "payment_option": "all_upfront",
       "totals": {
-        "monthly_rate_730h": {
-          "commitment_cost_total": "601",
-          "cloud_provider_cost": "602",
-          "premium": "603",
-          "gross_savings": "604",
-          "net_savings": "605",
-          "covered_on_demand_cost": "606"
-        },
-        "upfront_cost_one_time": "607"
+        "monthly_730h_commitment_cost_total": "601",
+        "monthly_730h_cloud_provider_cost": "602",
+        "monthly_730h_archera_premium": "603",
+        "monthly_730h_gross_savings": "604",
+        "monthly_730h_net_savings": "605",
+        "monthly_730h_covered_on_demand_cost": "606",
+        "upfront_one_time_cost": "607"
       },
-      "delta_monthly_net_savings": "608",
-      "delta_monthly_commitment_cost": "609",
-      "delta_upfront_cost": "610",
+      "delta_vs_current": {
+        "monthly_730h_net_savings": "608",
+        "monthly_730h_commitment_cost": "609",
+        "upfront_one_time_cost": "610"
+      },
       "line_items": [
         {
-          "line_item_id": "60000000-0000-4000-8000-0000000000b2",
           "actual_term": null,
           "actual_payment_option": null,
           "actual_commitment_type": null,
+          "line_item_id": "60000000-0000-4000-8000-0000000000b2",
           "reason": "no_alternative"
         }
       ]
@@ -86,32 +84,32 @@
       "contract_term": "twelve_month_gris",
       "payment_option": "partial_upfront",
       "totals": {
-        "monthly_rate_730h": {
-          "commitment_cost_total": "901",
-          "cloud_provider_cost": "902",
-          "premium": "903",
-          "gross_savings": "904",
-          "net_savings": "905",
-          "covered_on_demand_cost": "906"
-        },
-        "upfront_cost_one_time": "907"
+        "monthly_730h_commitment_cost_total": "901",
+        "monthly_730h_cloud_provider_cost": "902",
+        "monthly_730h_archera_premium": "903",
+        "monthly_730h_gross_savings": "904",
+        "monthly_730h_net_savings": "905",
+        "monthly_730h_covered_on_demand_cost": "906",
+        "upfront_one_time_cost": "907"
       },
-      "delta_monthly_net_savings": "908",
-      "delta_monthly_commitment_cost": "909",
-      "delta_upfront_cost": "910",
+      "delta_vs_current": {
+        "monthly_730h_net_savings": "908",
+        "monthly_730h_commitment_cost": "909",
+        "upfront_one_time_cost": "910"
+      },
       "line_items": [
         {
-          "line_item_id": "90000000-0000-4000-8000-0000000000d1",
           "actual_term": "twelve_month_gris",
           "actual_payment_option": "all_upfront",
           "actual_commitment_type": "aws/AmazonRDS",
+          "line_item_id": "90000000-0000-4000-8000-0000000000d1",
           "reason": "exact_match"
         },
         {
-          "line_item_id": "90000000-0000-4000-8000-0000000000d2",
           "actual_term": "three_month_gris",
           "actual_payment_option": "no_upfront",
           "actual_commitment_type": "aws/AmazonElastiCache",
+          "line_item_id": "90000000-0000-4000-8000-0000000000d2",
           "reason": "bundle_member"
         }
       ]
@@ -302,6 +300,5 @@
       ]
     }
   ],
-  "non_gating_disclosure": "This is entirely optional. CUDly's purchase and management features work fully without Archera.",
-  "sponsorship_disclosure": "For full disclosure, Archera sponsors CUDly's Open Source development from a fraction of their insurance premiums."
+  "premium_included": true
 }

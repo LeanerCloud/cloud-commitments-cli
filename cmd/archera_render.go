@@ -22,12 +22,8 @@ const (
 	archeraCaveat       = "A plan comparison is a hypothetical rollup, never a bindable insurance quote, and never a purchase. " +
 		"An insured target of 100% is a requested target subject to Archera underwriting allowances, not a guarantee. " +
 		"The API exposes no per-line product support or allowance verdict, so product support and allowance are shown as unknown unless Archera's documentation says otherwise."
-	archeraPremiumNote  = "Totals include the Archera premium. The API reports no currency, so amounts are unlabelled."
 	archeraMaxFieldSize = 256
 	archeraMaxErrorSize = 512
-	archeraCurrencyNote = "currency not provided by Archera"
-	archeraBasisNote    = "Monthly figures are 730-hour monthly rates; the Archera premium is already included in commitment cost totals; upfront figures are one-time amounts and are never summed with monthly rates."
-	archeraDeltaNote    = "Hypothetical deltas compare against the current plan, not against on-demand."
 )
 
 // archeraSanitize strips control characters (ESC, C1 and the rest of
@@ -66,138 +62,8 @@ func archeraMoney(r *big.Rat) (*string, error) {
 	return insurance.Decimal(r)
 }
 
-type archeraMoneyMapper struct{ err error }
-
-func (m *archeraMoneyMapper) dec(r *big.Rat) *string {
-	s, err := archeraMoney(r)
-	if err != nil && m.err == nil {
-		m.err = err
-	}
-	return s
-}
-
-type archeraFinancialsDTO struct {
-	CommitmentCostTotal *string `json:"commitment_cost_total"`
-	CloudProviderCost   *string `json:"cloud_provider_cost"`
-	Premium             *string `json:"premium"`
-	GrossSavings        *string `json:"gross_savings"`
-	NetSavings          *string `json:"net_savings"`
-	CoveredOnDemandCost *string `json:"covered_on_demand_cost"`
-}
-
-type archeraTotalsDTO struct {
-	Monthly     archeraFinancialsDTO `json:"monthly_rate_730h"`
-	UpfrontCost *string              `json:"upfront_cost_one_time"`
-}
-
-type archeraLineItemDTO struct {
-	LineItemID           string  `json:"line_item_id"`
-	ActualTerm           *string `json:"actual_term"`
-	ActualPaymentOption  *string `json:"actual_payment_option"`
-	ActualCommitmentType *string `json:"actual_commitment_type"`
-	Reason               string  `json:"reason"`
-}
-
-type archeraHypotheticalDTO struct {
-	ContractTerm               *string              `json:"contract_term"`
-	PaymentOption              string               `json:"payment_option"`
-	Totals                     archeraTotalsDTO     `json:"totals"`
-	DeltaMonthlyNetSavings     *string              `json:"delta_monthly_net_savings"`
-	DeltaMonthlyCommitmentCost *string              `json:"delta_monthly_commitment_cost"`
-	DeltaUpfrontCost           *string              `json:"delta_upfront_cost"`
-	LineItems                  []archeraLineItemDTO `json:"line_items"`
-}
-
-type archeraComparisonDTO struct { //nolint:govet // fieldalignment: field order is the JSON output contract (testdata/archera_json.golden)
-	Title                 string                   `json:"title"`
-	PlanID                string                   `json:"plan_id"`
-	FetchedAt             string                   `json:"fetched_at"`
-	Currency              *string                  `json:"currency"`
-	IsCalculating         *bool                    `json:"is_calculating,omitempty"`
-	PremiumIncluded       bool                     `json:"premium_included"`
-	MonthlyBasis          string                   `json:"monthly_basis"`
-	UpfrontBasis          string                   `json:"upfront_basis"`
-	PlanWide              string                   `json:"plan_wide_note"`
-	Caveat                string                   `json:"caveat"`
-	Current               archeraTotalsDTO         `json:"current_totals"`
-	Hypotheticals         []archeraHypotheticalDTO `json:"hypothetical_totals"`
-	Rows                  []insurance.RowDTO       `json:"rows"`
-	NonGatingDisclosure   string                   `json:"non_gating_disclosure"`
-	SponsorshipDisclosure string                   `json:"sponsorship_disclosure"`
-}
-
-func (m *archeraMoneyMapper) financials(f insurance.Financials) archeraFinancialsDTO {
-	return archeraFinancialsDTO{
-		CommitmentCostTotal: m.dec(f.CommitmentCostTotal),
-		CloudProviderCost:   m.dec(f.CloudProviderCost),
-		Premium:             m.dec(f.Premium),
-		GrossSavings:        m.dec(f.GrossSavings),
-		NetSavings:          m.dec(f.NetSavings),
-		CoveredOnDemandCost: m.dec(f.CoveredOnDemandCost),
-	}
-}
-
-func (m *archeraMoneyMapper) totals(t insurance.Totals) archeraTotalsDTO {
-	return archeraTotalsDTO{Monthly: m.financials(t.Monthly), UpfrontCost: m.dec(t.UpfrontCost)}
-}
-
-func archeraPayment(p *insurance.PaymentOption) *string {
-	if p == nil {
-		return nil
-	}
-	s := archeraSanitize(string(*p))
-	return &s
-}
-
-func buildArcheraDTO(c *insurance.Comparison, plan *insurance.Plan) (*archeraComparisonDTO, error) {
-	canonical, err := insurance.BuildComparisonWithPlan(c, plan)
-	if err != nil {
-		return nil, err
-	}
-	m := &archeraMoneyMapper{}
-	dto := archeraComparisonDTO{
-		Title:                 canonical.Title,
-		PlanID:                canonical.PlanID,
-		FetchedAt:             canonical.FetchedAt,
-		Currency:              canonical.Currency,
-		IsCalculating:         canonical.IsCalculating,
-		PremiumIncluded:       canonical.PremiumIncluded,
-		MonthlyBasis:          archeraMonthlyBasis,
-		UpfrontBasis:          archeraUpfrontBasis,
-		PlanWide:              archeraPlanWideNote,
-		Caveat:                archeraCaveat,
-		Current:               m.totals(c.Current),
-		Hypotheticals:         []archeraHypotheticalDTO{},
-		Rows:                  canonical.Rows,
-		NonGatingDisclosure:   canonical.NonGatingDisclosure,
-		SponsorshipDisclosure: canonical.SponsorshipDisclosure,
-	}
-	for i := range c.Hypotheticals {
-		h := &c.Hypotheticals[i]
-		hd := archeraHypotheticalDTO{
-			ContractTerm:               archeraSanitizePtr(h.ContractTerm),
-			PaymentOption:              archeraSanitize(string(h.PaymentOption)),
-			Totals:                     m.totals(h.Totals),
-			DeltaMonthlyNetSavings:     m.dec(h.DeltaMonthlyNetSavings),
-			DeltaMonthlyCommitmentCost: m.dec(h.DeltaMonthlyCommitmentCost),
-			DeltaUpfrontCost:           m.dec(h.DeltaUpfrontCost),
-			LineItems:                  []archeraLineItemDTO{},
-		}
-		for _, li := range h.LineItems {
-			hd.LineItems = append(hd.LineItems, archeraLineItemDTO{
-				LineItemID:           archeraSanitize(li.LineItemID),
-				ActualTerm:           archeraSanitizePtr(li.ActualTerm),
-				ActualPaymentOption:  archeraPayment(li.ActualPaymentOption),
-				ActualCommitmentType: archeraSanitizePtr(li.ActualCommitmentType),
-				Reason:               archeraSanitize(string(li.Reason)),
-			})
-		}
-		dto.Hypotheticals = append(dto.Hypotheticals, hd)
-	}
-	if m.err != nil {
-		return nil, m.err
-	}
-	return &dto, nil
+func buildArcheraDTO(c *insurance.Comparison, plan *insurance.Plan) (*insurance.ComparisonDTO, error) {
+	return insurance.BuildComparisonWithPlan(c, plan)
 }
 
 func archeraMaskComparisonStrings(v reflect.Value, key string) {
@@ -223,7 +89,10 @@ func archeraMaskComparisonStrings(v reflect.Value, key string) {
 	}
 }
 
-func renderArcheraComparison(dto *archeraComparisonDTO, format, key string) ([]byte, error) {
+func renderArcheraComparison(dto *insurance.ComparisonDTO, format, key string) ([]byte, error) {
+	if dto == nil {
+		return nil, errors.New("comparison output is unavailable")
+	}
 	archeraMaskComparisonStrings(reflect.ValueOf(dto).Elem(), key)
 	var jsonBuf bytes.Buffer
 	if err := renderArcheraJSON(&jsonBuf, dto); err != nil {
@@ -245,7 +114,7 @@ func renderArcheraComparison(dto *archeraComparisonDTO, format, key string) ([]b
 	return tableBuf.Bytes(), nil
 }
 
-func renderArcheraJSON(w io.Writer, dto *archeraComparisonDTO) error {
+func renderArcheraJSON(w io.Writer, dto *insurance.ComparisonDTO) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(dto)
@@ -258,13 +127,6 @@ func archeraStr(s *string) string {
 	return *s
 }
 
-func archeraTotalsLine(t archeraTotalsDTO) string {
-	m := t.Monthly
-	return fmt.Sprintf("commitment cost %s, cloud provider cost %s, premium %s, gross savings %s, net savings %s, covered on-demand %s (%s); upfront %s (%s)",
-		archeraStr(m.CommitmentCostTotal), archeraStr(m.CloudProviderCost), archeraStr(m.Premium), archeraStr(m.GrossSavings),
-		archeraStr(m.NetSavings), archeraStr(m.CoveredOnDemandCost), archeraMonthlyBasis, archeraStr(t.UpfrontCost), archeraUpfrontBasis)
-}
-
 func archeraCalculatingStr(b *bool) string {
 	if b == nil {
 		return "unknown"
@@ -275,25 +137,31 @@ func archeraCalculatingStr(b *bool) string {
 	return "false"
 }
 
-func renderArcheraTable(w io.Writer, d *archeraComparisonDTO) error {
+func archeraTotalsLine(m insurance.FinancialsDTO, upfront *string) string {
+	return fmt.Sprintf("commitment cost %s, cloud provider cost %s, premium %s, gross savings %s, net savings %s, covered on-demand %s (%s); upfront %s (%s)",
+		archeraStr(m.CommitmentCostTotal), archeraStr(m.CloudProviderCost), archeraStr(m.Premium), archeraStr(m.GrossSavings),
+		archeraStr(m.NetSavings), archeraStr(m.CoveredOnDemandCost), archeraMonthlyBasis, archeraStr(upfront), archeraUpfrontBasis)
+}
+
+func renderArcheraTable(w io.Writer, d *insurance.ComparisonDTO) error {
 	var b strings.Builder
 	p := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }
 	p("%s", d.Title)
 	p("Plan: %s   Fetched: %s   Calculating: %s", d.PlanID, d.FetchedAt, archeraCalculatingStr(d.IsCalculating))
-	p("%s", archeraCurrencyNote)
-	p("%s", archeraBasisNote)
-	p("%s", archeraDeltaNote)
-	p("%s", d.PlanWide)
-	p("%s", d.Caveat)
+	p("%s", d.CurrencyNote)
+	p("%s", d.BasisNote)
+	p("%s", d.DeltaBasisNote)
+	p("%s", archeraPlanWideNote)
+	p("%s", archeraCaveat)
 	p("")
-	p("Current totals: %s", archeraTotalsLine(d.Current))
+	p("Current totals: %s", archeraTotalsLine(d.Current.FinancialsDTO, d.Current.UpfrontCost))
 	for i := range d.Hypotheticals {
 		h := &d.Hypotheticals[i]
 		p("")
 		p("Hypothetical %d: term %s, payment %s", i+1, archeraStr(h.ContractTerm), h.PaymentOption)
-		p("  totals: %s", archeraTotalsLine(h.Totals))
+		p("  totals: %s", archeraTotalsLine(h.Totals.FinancialsDTO, h.Totals.UpfrontCost))
 		p("  delta vs current: monthly net savings %s, monthly commitment cost %s, upfront %s",
-			archeraStr(h.DeltaMonthlyNetSavings), archeraStr(h.DeltaMonthlyCommitmentCost), archeraStr(h.DeltaUpfrontCost))
+			archeraStr(h.DeltaVsCurrent.MonthlyNetSavings), archeraStr(h.DeltaVsCurrent.MonthlyCommitmentCost), archeraStr(h.DeltaVsCurrent.UpfrontCost))
 		for _, li := range h.LineItems {
 			p("  line item %s: term %s, payment %s, type %s, reason %s", li.LineItemID, archeraStr(li.ActualTerm),
 				archeraStr(li.ActualPaymentOption), archeraStr(li.ActualCommitmentType), li.Reason)
@@ -315,12 +183,6 @@ func renderArcheraTable(w io.Writer, d *archeraComparisonDTO) error {
 	return err
 }
 
-func archeraOfferTotalsLine(m insurance.FinancialsDTO, upfront *string) string {
-	return fmt.Sprintf("commitment cost %s, cloud provider cost %s, premium %s, gross savings %s, net savings %s, covered on-demand %s (%s); upfront %s (%s)",
-		archeraStr(m.CommitmentCostTotal), archeraStr(m.CloudProviderCost), archeraStr(m.Premium), archeraStr(m.GrossSavings),
-		archeraStr(m.NetSavings), archeraStr(m.CoveredOnDemandCost), archeraMonthlyBasis, archeraStr(upfront), archeraUpfrontBasis)
-}
-
 func writeArcheraOffer(p func(string, ...any), kind string, o insurance.OfferDTO) {
 	lease := ""
 	if o.LeaseAttached {
@@ -332,7 +194,7 @@ func writeArcheraOffer(p func(string, ...any), kind string, o insurance.OfferDTO
 		p("    Archera offer name: %s", *o.ArcheraOfferName)
 	}
 	p("    discount rate %s (0-1 basis), breakeven days %s", archeraStr(o.DiscountRate), archeraStr(o.BreakevenDays))
-	p("    %s", archeraOfferTotalsLine(o.Monthly, o.UpfrontCost))
+	p("    %s", archeraTotalsLine(o.Monthly, o.UpfrontCost))
 	p("    delta vs current: monthly net savings %s, upfront %s, discount rate %s, breakeven days %s",
 		archeraStr(o.DeltaVsCurrent.MonthlyNetSavings), archeraStr(o.DeltaVsCurrent.UpfrontCost),
 		archeraStr(o.DeltaVsCurrent.DiscountRate), archeraStr(o.DeltaVsCurrent.BreakevenDays))

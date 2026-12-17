@@ -105,10 +105,10 @@ func TestArcheraComparisonAcceptedWireDecimalPrecision(t *testing.T) {
 				assert.Len(t, rec.requests, 2)
 			} else {
 				require.NoError(t, err)
-				var dto archeraComparisonDTO
+				var dto insurance.ComparisonDTO
 				require.NoError(t, json.Unmarshal([]byte(out), &dto))
-				require.NotNil(t, dto.Current.Monthly.CommitmentCostTotal)
-				assert.Equal(t, tc.want, *dto.Current.Monthly.CommitmentCostTotal)
+				require.NotNil(t, dto.Current.CommitmentCostTotal)
+				assert.Equal(t, tc.want, *dto.Current.CommitmentCostTotal)
 				assert.Len(t, rec.requests, 3)
 			}
 		})
