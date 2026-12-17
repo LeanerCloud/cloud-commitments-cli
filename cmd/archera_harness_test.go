@@ -34,7 +34,7 @@ type archeraFlagState struct {
 // SetArgs, so args are reset to nil, the untouched default.
 func snapshotArcheraCommandState(t *testing.T) {
 	t.Helper()
-	cmds := []*cobra.Command{rootCmd, archeraComparisonCmd, archeraLineItemsCmd, archeraRecommendationQuoteCmd, configureGCPCmd}
+	cmds := []*cobra.Command{rootCmd, archeraComparisonCmd, archeraLineItemsCmd, archeraRecommendationQuoteCmd, archeraCatalogQuoteCmd, configureGCPCmd}
 	var flags []archeraFlagState
 	for _, c := range cmds {
 		c.InitDefaultHelpFlag()
@@ -52,7 +52,7 @@ func snapshotArcheraCommandState(t *testing.T) {
 	for i, c := range cmds {
 		ctxs[i] = c.Context()
 	}
-	opts, listing, client := archeraOpts, archeraListingOpts, archeraHTTPClient
+	opts, listing, catalog, client := archeraOpts, archeraListingOpts, archeraCatalogOpts, archeraHTTPClient
 	opts.LineItemIDs = slices.Clone(opts.LineItemIDs)
 	opts.ContractTerms = slices.Clone(opts.ContractTerms)
 	opts.PaymentOptions = slices.Clone(opts.PaymentOptions)
@@ -77,7 +77,7 @@ func snapshotArcheraCommandState(t *testing.T) {
 		for i, c := range cmds {
 			c.SetContext(ctxs[i])
 		}
-		archeraOpts, archeraListingOpts, archeraHTTPClient = opts, listing, client
+		archeraOpts, archeraListingOpts, archeraCatalogOpts, archeraHTTPClient = opts, listing, catalog, client
 		for k, e := range env {
 			if e.set {
 				require.NoError(t, os.Setenv(k, e.val))

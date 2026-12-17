@@ -164,16 +164,26 @@ func archeraFilterValues(flag string, raw []string, limit int) ([]string, error)
 	return values, nil
 }
 
-// archeraSettings reads the key, org ID and plan ID, naming (never echoing)
-// the first missing setting. The key is returned to RunE only.
-func archeraSettings(orgFlag, planFlag string) (key, orgID, planID string, err error) {
+// archeraOrgSettings reads the key and org ID, naming (never echoing) the first
+// missing setting. The key is returned to RunE only.
+func archeraOrgSettings(orgFlag string) (key, orgID string, err error) {
 	key = strings.TrimSpace(os.Getenv(archeraEnvAPIKey))
 	if key == "" {
-		return "", "", "", fmt.Errorf("%s is not set (read from the environment only)", archeraEnvAPIKey)
+		return "", "", fmt.Errorf("%s is not set (read from the environment only)", archeraEnvAPIKey)
 	}
 	orgID = archeraSetting(orgFlag, archeraEnvOrgID)
 	if orgID == "" {
-		return "", "", "", fmt.Errorf("archera org ID is not set (--org-id or %s)", archeraEnvOrgID)
+		return "", "", fmt.Errorf("archera org ID is not set (--org-id or %s)", archeraEnvOrgID)
+	}
+	return key, orgID, nil
+}
+
+// archeraSettings reads the key, org ID and plan ID, naming (never echoing)
+// the first missing setting. The key is returned to RunE only.
+func archeraSettings(orgFlag, planFlag string) (key, orgID, planID string, err error) {
+	key, orgID, err = archeraOrgSettings(orgFlag)
+	if err != nil {
+		return "", "", "", err
 	}
 	planID = archeraSetting(planFlag, archeraEnvPlanID)
 	if planID == "" {

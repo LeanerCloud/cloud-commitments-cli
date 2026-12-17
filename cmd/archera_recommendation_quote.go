@@ -198,11 +198,15 @@ func runArcheraRecommendationQuote(cmd *cobra.Command, _ []string) error {
 // archeraQuoteError prints a QuoteError from its fixed fields only: the library
 // drops the vendor cause, so nothing vendor-controlled can reach the terminal.
 func archeraQuoteError(err error, key string) error {
+	return archeraFormatQuoteError("archera recommendation quote failed", err, key)
+}
+
+func archeraFormatQuoteError(prefix string, err error, key string) error {
 	var qe *insurance.QuoteError
 	if !errors.As(err, &qe) {
 		return archeraSafeError(err, key)
 	}
-	msg := fmt.Sprintf("archera recommendation quote failed: %s at %s", qe.Kind, qe.Stage)
+	msg := fmt.Sprintf("%s: %s at %s", prefix, qe.Kind, qe.Stage)
 	if qe.Status != 0 {
 		msg += fmt.Sprintf(" (HTTP %d)", qe.Status)
 	}

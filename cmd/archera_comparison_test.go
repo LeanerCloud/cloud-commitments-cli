@@ -115,7 +115,7 @@ func okHandler(w http.ResponseWriter, r *http.Request) {
 
 // resetHelpFlags clears the sticky --help flag cobra leaves set after a help run.
 func resetHelpFlags() {
-	for _, c := range []*cobra.Command{rootCmd, archeraComparisonCmd, archeraLineItemsCmd, configureGCPCmd} {
+	for _, c := range []*cobra.Command{rootCmd, archeraComparisonCmd, archeraLineItemsCmd, archeraRecommendationQuoteCmd, archeraCatalogQuoteCmd, configureGCPCmd} {
 		if f := c.Flags().Lookup("help"); f != nil {
 			_ = f.Value.Set("false")
 			f.Changed = false
@@ -147,6 +147,10 @@ func runArcheraCommand(t *testing.T, command string, env map[string]string, args
 	archeraListingOpts.Offset, archeraListingOpts.Limit = 0, 100
 	for _, name := range []string{"org-id", "plan-id", "format", "offset", "limit"} {
 		archeraLineItemsCmd.Flags().Lookup(name).Changed = false
+	}
+	archeraCatalogOpts = archeraCatalogOptions{Format: "table"}
+	for _, name := range []string{"org-id", "format", "instance-type", "region", "platform", "tenancy", "term", "payment-option", "count"} {
+		archeraCatalogQuoteCmd.Flags().Lookup(name).Changed = false
 	}
 	var out, errb bytes.Buffer
 	rootCmd.SetOut(&out)
