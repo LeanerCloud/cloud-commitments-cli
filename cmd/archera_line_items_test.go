@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
 	"os"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LeanerCloud/cloud-commitments-go/pkg/insurance"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -263,4 +265,27 @@ func TestArcheraLineItemsPrivacyAndTable(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, out)
 	assert.NotContains(t, stderr+sinks.all()+err.Error(), env[archeraEnvAPIKey])
+}
+
+func TestArcheraListingRowRejectsInexactDecimals(t *testing.T) {
+	third := big.NewRat(1, 3)
+	cases := []struct {
+		name   string
+		mutate func(*insurance.LineItem)
+		want   string
+	}{
+		{"nil selected commitment", func(r *insurance.LineItem) { r.SelectedCommitment = nil }, "selected commitment"},
+		{"non-terminating selected commitment", func(r *insurance.LineItem) { r.SelectedCommitment = third }, "selected commitment"},
+		{"non-terminating duration", func(r *insurance.LineItem) { r.Offer.DurationSeconds = third }, "duration"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			row := &insurance.LineItem{ID: "id-1", OfferID: "offer-1", SelectedCommitment: big.NewRat(5, 4)}
+			tc.mutate(row)
+			_, err := archeraListingRowDTO(row, archeraTestKey)
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
+	_, err := archeraListingRowDTO(&insurance.LineItem{ID: "id-1", OfferID: "offer-1", SelectedCommitment: big.NewRat(5, 4)}, archeraTestKey)
+	require.NoError(t, err)
 }
