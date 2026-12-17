@@ -1,0 +1,328 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/LeanerCloud/cloud-commitments-go/pkg/common"
+	"github.com/LeanerCloud/cloud-commitments-go/pkg/ladder"
+	"github.com/spf13/cobra"
+)
+
+const maxLadderInputBytes = 1 << 20
+
+var ladderPlanCmd = &cobra.Command{
+	Use: "plan", Short: "Build and validate a ladder plan from JSON input",
+	Args: cobra.NoArgs, SilenceUsage: true, SilenceErrors: true, RunE: runLadderPlan,
+}
+
+func init() {
+	ladderCmd := &cobra.Command{Use: "ladder", Short: "Offline commitment laddering commands"}
+	ladderPlanCmd.Flags().String("input-json", "", "Path to JSON input containing config and plan_input (required)")
+	ladderPlanCmd.Flags().String("format", "table", "Output format: table or json")
+	ladderCmd.AddCommand(ladderPlanCmd)
+	rootCmd.AddCommand(ladderCmd)
+}
+
+func runLadderPlan(cmd *cobra.Command, _ []string) error {
+	format, err := cmd.Flags().GetString("format")
+	if err != nil {
+		return err
+	}
+	if format != "table" && format != "json" {
+		return errors.New("--format must be table or json")
+	}
+	inputPath, err := cmd.Flags().GetString("input-json")
+	if err != nil {
+		return err
+	}
+	file, err := readLadderPlanFile(inputPath)
+	if err != nil {
+		return err
+	}
+	cfg, in, err := file.toDomain()
+	if err != nil {
+		return err
+	}
+	plan, err := ladder.BuildPlan(in)
+	if err != nil {
+		return err
+	}
+	if err := plan.ValidateRunCaps(cfg); err != nil {
+		return err
+	}
+	dto, err := ladder.BuildPlanDTO(plan)
+	if err != nil {
+		return err
+	}
+	return writeLadderPlanOutput(cmd.OutOrStdout(), dto, format)
+}
+
+func readLadderPlanFile(rawPath string) (*ladderPlanFile, error) {
+	if strings.TrimSpace(rawPath) == "" {
+		return nil, errors.New("--input-json is required")
+	}
+	cleanPath := filepath.Clean(rawPath)
+	info, err := os.Stat(cleanPath)
+	if err != nil {
+		return nil, fmt.Errorf("cannot access --input-json path: %w", err)
+	}
+	if info.IsDir() {
+		return nil, errors.New("--input-json must be a file, not a directory")
+	}
+	// #nosec G304 G703 -- cleanPath is an operator-supplied local file path validated above
+	f, err := os.Open(cleanPath)
+	if err != nil {
+		return nil, fmt.Errorf("opening --input-json: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxLadderInputBytes+1))
+	if err != nil || len(data) > maxLadderInputBytes {
+		return nil, errors.New("--input-json could not be read within the 1 MiB limit")
+	}
+	var out ladderPlanFile
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&out); err != nil {
+		return nil, fmt.Errorf("invalid --input-json: %w", err)
+	}
+	var trailing any
+	if dec.Decode(&trailing) != io.EOF {
+		return nil, errors.New("invalid --input-json: unexpected trailing data")
+	}
+	return &out, nil
+}
+
+type ladderPlanFile struct {
+	Config    *ladderConfigJSON    `json:"config"`
+	PlanInput *ladderPlanInputJSON `json:"plan_input"`
+}
+
+type ladderConfigJSON struct {
+	Scope                         ladder.ScopeDTO     `json:"scope"`
+	Mode                          string              `json:"mode"`
+	Cadence                       string              `json:"cadence"`
+	MaxHourlyCommitPerRun         *float64            `json:"max_hourly_commit_per_run"`
+	Ramp                          ladder.RampSchedule `json:"ramp"`
+	TargetCoveragePct             float64             `json:"target_coverage_pct"`
+	BufferFraction                float64             `json:"buffer_fraction"`
+	BaselinePercentile            float64             `json:"baseline_percentile"`
+	LookbackDays                  int                 `json:"lookback_days"`
+	MaxActionsPerRun              int                 `json:"max_actions_per_run"`
+	BufferUtilizationThresholdPct float64             `json:"buffer_utilization_threshold_pct"`
+}
+
+type ladderPlanInputJSON struct {
+	Scope    ladder.ScopeDTO           `json:"scope"`
+	Now      string                    `json:"now"`
+	Target   *string                   `json:"target"`
+	Baseline ladder.BaselineSummaryDTO `json:"baseline"`
+	Result   *ladderAllocateResJSON    `json:"result"`
+	Tranches *ladderTrancheResultJSON  `json:"tranches"`
+}
+
+type ladderAllocateResJSON struct {
+	NetExistingUSDPerHour *string                   `json:"net_existing_usd_per_hour"`
+	Allocations           []ladderAllocJSON         `json:"allocations"`
+	Reshapes              []ladder.PlannedActionDTO `json:"reshapes"`
+	Holds                 []ladder.PlannedActionDTO `json:"holds"`
+}
+
+type ladderAllocJSON struct {
+	Layer                        string   `json:"layer"`
+	Family                       string   `json:"family"`
+	GapUSDPerHour                *string  `json:"gap_usd_per_hour"`
+	OnDemandEquivalentUSDPerHour *string  `json:"on_demand_equivalent_usd_per_hour"`
+	Rate                         *string  `json:"rate"`
+	Rationale                    string   `json:"rationale"`
+	DataSources                  []string `json:"data_sources"`
+}
+
+type ladderTrancheResultJSON struct {
+	Tranches []ladder.TrancheDTO       `json:"tranches"`
+	Holds    []ladder.PlannedActionDTO `json:"holds"`
+}
+
+func parseOptionalRat(name string, raw *string) (*big.Rat, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	r, ok := new(big.Rat).SetString(*raw)
+	if !ok {
+		return nil, fmt.Errorf("%s: invalid rational %q", name, *raw)
+	}
+	return r, nil
+}
+
+func parseFloatPtr(name string, raw *string) (*float64, error) {
+	r, err := parseOptionalRat(name, raw)
+	if err != nil || r == nil {
+		return nil, err
+	}
+	f, _ := r.Float64()
+	return &f, nil
+}
+
+func (f *ladderPlanFile) toDomain() (*ladder.LadderConfig, *ladder.PlanInput, error) {
+	if f.Config == nil || f.PlanInput == nil {
+		return nil, nil, errors.New("input JSON must include config and plan_input")
+	}
+	cfg := &ladder.LadderConfig{
+		Scope: ladder.Scope{Provider: common.ProviderType(f.Config.Scope.Provider), AccountID: f.Config.Scope.AccountID},
+		Mode:  ladder.LadderMode(f.Config.Mode), Cadence: ladder.LadderCadence(f.Config.Cadence),
+		MaxHourlyCommitPerRun: f.Config.MaxHourlyCommitPerRun, Ramp: f.Config.Ramp,
+		TargetCoveragePct: f.Config.TargetCoveragePct, BufferFraction: f.Config.BufferFraction,
+		BaselinePercentile: f.Config.BaselinePercentile, LookbackDays: f.Config.LookbackDays,
+		MaxActionsPerRun: f.Config.MaxActionsPerRun, BufferUtilizationThresholdPct: f.Config.BufferUtilizationThresholdPct,
+	}
+	in, err := f.PlanInput.toPlanInput()
+	return cfg, in, err
+}
+
+func (p *ladderPlanInputJSON) toPlanInput() (*ladder.PlanInput, error) {
+	now, err := time.Parse(time.RFC3339Nano, p.Now)
+	if err != nil {
+		return nil, fmt.Errorf("plan_input.now: %w", err)
+	}
+	target, err := parseOptionalRat("plan_input.target", p.Target)
+	if err != nil {
+		return nil, err
+	}
+	lw, err := parseFloatPtr("baseline.low_water_usd_per_hour", p.Baseline.LowWaterUSDPerHour)
+	if err != nil {
+		return nil, err
+	}
+	st, err := parseFloatPtr("baseline.stable_usd_per_hour", p.Baseline.StableUSDPerHour)
+	if err != nil {
+		return nil, err
+	}
+	res, err := p.Result.toAllocateResult()
+	if err != nil {
+		return nil, err
+	}
+	tr, err := p.Tranches.toTrancheResult()
+	if err != nil {
+		return nil, err
+	}
+	return &ladder.PlanInput{
+		Scope: ladder.Scope{Provider: common.ProviderType(p.Scope.Provider), AccountID: p.Scope.AccountID},
+		Now:   now, Target: target, Result: res, Tranches: tr,
+		Baseline: ladder.UsageBaseline{
+			Basis: ladder.BaselineBasis(p.Baseline.Basis), LookbackDays: p.Baseline.LookbackDays,
+			Percentile: p.Baseline.Percentile, LowWaterUSDPerHour: lw, StableUSDPerHour: st,
+		},
+	}, nil
+}
+
+func (r *ladderAllocateResJSON) toAllocateResult() (*ladder.AllocateResult, error) {
+	if r == nil {
+		return nil, errors.New("plan_input.result is required")
+	}
+	netEx, err := parseOptionalRat("plan_input.result.net_existing_usd_per_hour", r.NetExistingUSDPerHour)
+	if err != nil {
+		return nil, err
+	}
+	allocs := make([]ladder.Allocation, 0, len(r.Allocations))
+	for i, a := range r.Allocations {
+		gap, gErr := parseOptionalRat(fmt.Sprintf("allocations[%d].gap_usd_per_hour", i), a.GapUSDPerHour)
+		od, oErr := parseOptionalRat(fmt.Sprintf("allocations[%d].on_demand_equivalent_usd_per_hour", i), a.OnDemandEquivalentUSDPerHour)
+		rate, rErr := parseOptionalRat(fmt.Sprintf("allocations[%d].rate", i), a.Rate)
+		if err := errors.Join(gErr, oErr, rErr); err != nil {
+			return nil, err
+		}
+		allocs = append(allocs, ladder.Allocation{
+			Layer: ladder.LayerType(a.Layer), Family: a.Family,
+			GapUSDPerHour: gap, OnDemandEquivalentUSDPerHour: od, Rate: rate,
+			Rationale: a.Rationale, DataSources: a.DataSources,
+		})
+	}
+	reshapes, err := convertLadderActions("reshapes", r.Reshapes)
+	if err != nil {
+		return nil, err
+	}
+	holds, err := convertLadderActions("holds", r.Holds)
+	if err != nil {
+		return nil, err
+	}
+	return &ladder.AllocateResult{NetExistingUSDPerHour: netEx, Allocations: allocs, Reshapes: reshapes, Holds: holds}, nil
+}
+
+func convertLadderActions(kind string, src []ladder.PlannedActionDTO) ([]ladder.PlannedAction, error) {
+	out := make([]ladder.PlannedAction, 0, len(src))
+	for i, a := range src {
+		amt, err := parseOptionalRat(fmt.Sprintf("%s[%d].amount_usd_per_hour", kind, i), a.AmountUSDPerHour)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ladder.PlannedAction{
+			Action: ladder.ActionType(a.Action), Layer: ladder.LayerType(a.Layer), Family: a.Family,
+			AmountUSDPerHour: amt, Term: ladder.Term(a.Term), PaymentOption: ladder.PaymentOption(a.PaymentOption),
+			Rationale: a.Rationale, DataSources: a.DataSources,
+		})
+	}
+	return out, nil
+}
+
+func (t *ladderTrancheResultJSON) toTrancheResult() (*ladder.TrancheResult, error) {
+	if t == nil {
+		return nil, errors.New("plan_input.tranches is required")
+	}
+	tranches := make([]ladder.Tranche, 0, len(t.Tranches))
+	for i, tr := range t.Tranches {
+		fireAfter, err := time.Parse(time.RFC3339Nano, tr.FireAfter)
+		if err != nil {
+			return nil, fmt.Errorf("tranches[%d].fire_after: %w", i, err)
+		}
+		rate := ""
+		if tr.CommitmentRate != nil {
+			rate = *tr.CommitmentRate
+		}
+		tranches = append(tranches, ladder.Tranche{
+			ID: tr.ID, RunID: tr.RunID, StepIndex: tr.StepIndex, Status: ladder.TrancheStatus(tr.Status),
+			FireAfter: fireAfter, AmountUSDPerHour: tr.AmountUSDPerHour, Layer: ladder.LayerType(tr.Layer),
+			Family: tr.Family, Term: ladder.Term(tr.Term), PaymentOption: ladder.PaymentOption(tr.PaymentOption), CommitmentRate: rate,
+		})
+	}
+	holds, err := convertLadderActions("tranches.holds", t.Holds)
+	if err != nil {
+		return nil, err
+	}
+	return &ladder.TrancheResult{Tranches: tranches, Holds: holds}, nil
+}
+
+func writeLadderPlanOutput(w io.Writer, dto *ladder.PlanSummaryDTO, format string) error {
+	if format == "json" {
+		body, err := json.MarshalIndent(dto, "", "  ")
+		if err != nil {
+			return err
+		}
+		_, err = w.Write(append(body, '\n'))
+		return err
+	}
+	var b bytes.Buffer
+	p := func(f string, a ...any) { _, _ = fmt.Fprintf(&b, f+"\n", a...) }
+	p("Ladder plan (%s / %s)   Generated: %s", dto.Scope.Provider, archeraSanitize(dto.Scope.AccountID), dto.GeneratedAt)
+	p("Target: %s   Existing: %s   Gap: %s   No-op: %t",
+		archeraStr(dto.TargetUSDPerHour), archeraStr(dto.ExistingUSDPerHour), archeraStr(dto.GapUSDPerHour), dto.IsNoOp)
+	p("Immediate purchase: %s USD/hr   Total planned: %s USD/hr",
+		dto.ImmediatePurchaseUSDPerHour, dto.TotalPlannedUSDPerHour)
+	for _, ls := range dto.LayerSummaries {
+		p("Layer %s: immediate %s, scheduled %s, total %s (tranches %d, holds %d, reshape %t)",
+			archeraSanitize(ls.Layer), ls.ImmediatePurchaseUSDPerHour,
+			ls.ScheduledTranchesUSDPerHour, ls.TotalPlannedUSDPerHour, ls.TrancheCount, ls.HoldCount, ls.ReshapeRecommended)
+	}
+	for _, a := range dto.Actions {
+		p("Action %s (%s): amount %s, rationale: %s",
+			a.Action, archeraSanitize(a.Layer), archeraStr(a.AmountUSDPerHour), archeraSanitize(a.Rationale))
+	}
+	_, err := w.Write(b.Bytes())
+	return err
+}
