@@ -1,0 +1,60 @@
+{
+  "_comment": "spec-derived; requires #798 live verification",
+  "ondemand_baseline_monthly_cost": 70.08,
+  "data": [
+    {
+      "sku_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "quantity": 1,
+      "candidates": [
+        {
+          "offer_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          "offer": {
+            "provider": "aws",
+            "region": "us-east-1",
+            "guaranteed_display_name": "Guaranteed 30D RI"
+          },
+          "lease_menu_item_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "selected_amount": 1,
+          "commitment_type": "aws/AmazonEC2",
+          "contract_term": "thirty_day_gris",
+          "payment_option": "no_upfront",
+          "discount_rate": 0.25,
+          "breakeven_days": 5,
+          "commitment_upfront_cost": 0,
+          "commitment_financials_monthly_rate": {
+            "commitment_cost": {
+              "total": 52.56,
+              "breakdown": {
+                "cloud_provider_cost": { "total": 48.0 },
+                "archera_premium": 4.56
+              }
+            },
+            "commitment_savings": { "net": 17.52, "gross": 22.08 },
+            "covered_ondemand_cost": 70.08
+          }
+        }
+      ],
+      "targets": [
+        {
+          "requested_term": "three_year",
+          "requested_payment_option": "no_upfront",
+          "actual_term": "thirty_day_gris",
+          "actual_payment_option": "no_upfront",
+          "actual_commitment_type": "aws/AmazonEC2",
+          "actual_term_reason": "fallback_closest_shorter",
+          "offer_id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          "lease_menu_item_id": "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "delta_vs_ondemand": {
+            "monthly_net_savings": 17.52,
+            "monthly_commitment_cost": -17.52,
+            "upfront_cost": 0,
+            "discount_rate": 0.25,
+            "breakeven_days": 5
+          }
+        }
+      ]
+    }
+  ],
+  "hypothetical_totals": [],
+  "skipped_skus": []
+}

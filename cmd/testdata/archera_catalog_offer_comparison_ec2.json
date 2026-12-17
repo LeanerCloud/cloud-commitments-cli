@@ -1,0 +1,111 @@
+{
+  "_comment": "spec-derived; requires #798 live verification",
+  "ondemand_baseline_monthly_cost": 140.16,
+  "data": [
+    {
+      "sku_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "quantity": 2,
+      "pricing_status": "ok",
+      "candidates": [
+        {
+          "offer_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "offer": {
+            "provider": "aws",
+            "region": "us-east-1",
+            "guaranteed_display_name": "Guaranteed 1Y RI"
+          },
+          "lease_menu_item_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "selected_amount": 2,
+          "commitment_type": "aws/AmazonEC2",
+          "contract_term": "one_year_gris",
+          "payment_option": "No Upfront",
+          "discount_rate": 0.35,
+          "breakeven_days": 14,
+          "commitment_upfront_cost": 0,
+          "commitment_financials_monthly_rate": {
+            "commitment_cost": {
+              "total": 91.104,
+              "breakdown": {
+                "cloud_provider_cost": { "total": 85.0 },
+                "archera_premium": 6.104
+              }
+            },
+            "commitment_savings": { "net": 49.056, "gross": 55.16 },
+            "covered_ondemand_cost": 140.16
+          }
+        },
+        {
+          "offer_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "offer": {
+            "provider": "aws",
+            "region": "us-east-1",
+            "guaranteed_display_name": null
+          },
+          "lease_menu_item_id": null,
+          "selected_amount": 2,
+          "commitment_type": "aws/AmazonEC2",
+          "contract_term": "one_year",
+          "payment_option": "no_upfront",
+          "discount_rate": 0.39,
+          "breakeven_days": null,
+          "commitment_upfront_cost": 0,
+          "commitment_financials_monthly_rate": {
+            "commitment_cost": {
+              "total": 85.4976,
+              "breakdown": {
+                "cloud_provider_cost": { "total": 85.4976 },
+                "archera_premium": 0
+              }
+            },
+            "commitment_savings": { "net": 54.6624, "gross": 54.6624 },
+            "covered_ondemand_cost": 140.16
+          }
+        }
+      ],
+      "targets": [
+        {
+          "requested_term": "one_year_gris",
+          "requested_payment_option": "no_upfront",
+          "requested_commitment_type": "aws/AmazonEC2",
+          "actual_term": "one_year_gris",
+          "actual_payment_option": "No Upfront",
+          "actual_commitment_type": "aws/AmazonEC2",
+          "actual_term_reason": "exact_match",
+          "offer_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          "lease_menu_item_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          "delta_vs_ondemand": {
+            "monthly_net_savings": 49.056,
+            "monthly_commitment_cost": -49.056,
+            "upfront_cost": 0,
+            "discount_rate": 0.35,
+            "breakeven_days": 14
+          }
+        }
+      ]
+    }
+  ],
+  "hypothetical_totals": [
+    {
+      "contract_term": "one_year_gris",
+      "payment_option": "no_upfront",
+      "commitment_upfront_cost": 0,
+      "commitment_financials_monthly_rate": {
+        "commitment_cost": {
+          "total": 91.104,
+          "breakdown": {
+            "cloud_provider_cost": { "total": 85.0 },
+            "archera_premium": 6.104
+          }
+        },
+        "commitment_savings": { "net": 49.056, "gross": 55.16 },
+        "covered_ondemand_cost": 140.16
+      },
+      "delta_vs_ondemand": {
+        "monthly_net_savings": 49.056,
+        "monthly_commitment_cost": -49.056,
+        "upfront_cost": 0
+      }
+    }
+  ],
+  "skipped_skus": []
+}

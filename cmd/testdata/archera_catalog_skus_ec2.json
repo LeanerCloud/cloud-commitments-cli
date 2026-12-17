@@ -1,0 +1,19 @@
+[
+  {
+    "_comment": "spec-derived; requires #798 live verification",
+    "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "provider": "aws",
+    "provider_sku_id": "ec2:us-east-1:m5.large:Linux/UNIX:default",
+    "instance_type": "m5.large",
+    "instance_type_family": "m5",
+    "region_code": "us-east-1",
+    "operating_system": "Linux/UNIX",
+    "tenancy": "default",
+    "is_multi_az": false,
+    "is_reservable": true,
+    "ondemand_usage_price": 0.096,
+    "ondemand_usage_unit": "hour",
+    "vcpu": 2,
+    "memory": 8
+  }
+]
