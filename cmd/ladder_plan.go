@@ -163,6 +163,17 @@ func parseOptionalRat(name string, raw *string) (*big.Rat, error) {
 	return r, nil
 }
 
+func parseBoundedRat(name string, raw *string, ok func(*big.Rat) bool, want string) (*big.Rat, error) {
+	r, err := parseOptionalRat(name, raw)
+	if err != nil || r == nil {
+		return nil, err
+	}
+	if !ok(r) {
+		return nil, fmt.Errorf("%s must be %s, got %s", name, want, *raw)
+	}
+	return r, nil
+}
+
 func parseNonNegRat(name string, raw *string) (*big.Rat, error) {
 	r, err := parseOptionalRat(name, raw)
 	if err != nil || r == nil {
@@ -294,9 +305,9 @@ func (r *ladderAllocateResJSON) toAllocateResult() (*ladder.AllocateResult, erro
 	}
 	allocs := make([]ladder.Allocation, 0, len(r.Allocations))
 	for i, a := range r.Allocations {
-		gap, gErr := parseOptionalRat(fmt.Sprintf("allocations[%d].gap_usd_per_hour", i), a.GapUSDPerHour)
-		od, oErr := parseOptionalRat(fmt.Sprintf("allocations[%d].on_demand_equivalent_usd_per_hour", i), a.OnDemandEquivalentUSDPerHour)
-		rate, rErr := parseOptionalRat(fmt.Sprintf("allocations[%d].rate", i), a.Rate)
+		gap, gErr := parseBoundedRat(fmt.Sprintf("allocations[%d].gap_usd_per_hour", i), a.GapUSDPerHour, func(r *big.Rat) bool { return r.Sign() > 0 }, "> 0")
+		od, oErr := parseBoundedRat(fmt.Sprintf("allocations[%d].on_demand_equivalent_usd_per_hour", i), a.OnDemandEquivalentUSDPerHour, func(r *big.Rat) bool { return r.Sign() >= 0 }, ">= 0")
+		rate, rErr := parseBoundedRat(fmt.Sprintf("allocations[%d].rate", i), a.Rate, func(r *big.Rat) bool { return r.Sign() > 0 && r.Cmp(big.NewRat(1, 1)) <= 0 }, "in (0, 1]")
 		if joinErr := errors.Join(gErr, oErr, rErr); joinErr != nil {
 			return nil, joinErr
 		}
@@ -345,13 +356,25 @@ func (t *ladderTrancheResultJSON) toTrancheResult() (*ladder.TrancheResult, erro
 		if err != nil {
 			return nil, fmt.Errorf("tranches[%d].fire_after: %w", i, err)
 		}
+		var firedAt *time.Time
+		if tr.FiredAt != nil {
+			ts, fErr := time.Parse(time.RFC3339Nano, *tr.FiredAt)
+			if fErr != nil {
+				return nil, fmt.Errorf("tranches[%d].fired_at: %w", i, fErr)
+			}
+			firedAt = &ts
+		}
+		status, sErr := ladder.ParseTrancheStatus(tr.Status)
+		if sErr != nil {
+			return nil, fmt.Errorf("tranches[%d].status: %w", i, sErr)
+		}
 		rate := ""
 		if tr.CommitmentRate != nil {
 			rate = *tr.CommitmentRate
 		}
 		tranches = append(tranches, ladder.Tranche{
-			ID: tr.ID, RunID: tr.RunID, StepIndex: tr.StepIndex, Status: ladder.TrancheStatus(tr.Status),
-			FireAfter: fireAfter, AmountUSDPerHour: tr.AmountUSDPerHour, Layer: ladder.LayerType(tr.Layer),
+			ID: tr.ID, RunID: tr.RunID, StepIndex: tr.StepIndex, Status: status,
+			FireAfter: fireAfter, FiredAt: firedAt, AmountUSDPerHour: tr.AmountUSDPerHour, Layer: ladder.LayerType(tr.Layer),
 			Family: tr.Family, Term: ladder.Term(tr.Term), PaymentOption: ladder.PaymentOption(tr.PaymentOption), CommitmentRate: rate,
 		})
 	}
