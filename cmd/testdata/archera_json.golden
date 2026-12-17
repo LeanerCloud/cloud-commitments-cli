@@ -121,179 +121,183 @@
     {
       "line_item_id": "70000000-0000-4000-8000-0000000000c1[31m",
       "current": {
-        "is_current": true,
-        "offer_id": "30000000-0000-4000-8000-000000000001[31m",
-        "commitment_type": "aws/AmazonEC2",
-        "provider": "aws",
-        "region": "us-east-1[31m",
-        "contract_term": null,
-        "payment_option": null,
-        "lease_attached": false,
-        "archera_offer_name": null,
-        "discount_rate": "0.31",
-        "breakeven_days": "31",
-        "totals": {
-          "monthly_rate_730h": {
-            "commitment_cost_total": "301",
-            "cloud_provider_cost": "302",
-            "premium": "303",
-            "gross_savings": "304",
-            "net_savings": "305",
-            "covered_on_demand_cost": "306"
-          },
-          "upfront_cost_one_time": "307"
+        "monthly": {
+          "monthly_730h_commitment_cost_total": "301",
+          "monthly_730h_cloud_provider_cost": "302",
+          "monthly_730h_archera_premium": "303",
+          "monthly_730h_gross_savings": "304",
+          "monthly_730h_net_savings": "305",
+          "monthly_730h_covered_on_demand_cost": "306"
         },
         "delta_vs_current": {
-          "monthly_net_savings": "308",
-          "upfront_cost": "309",
+          "monthly_730h_net_savings": "308",
+          "upfront_one_time_cost": "309",
           "discount_rate": "0.32",
           "breakeven_days": "32"
         },
+        "lease_menu_item_id": null,
+        "region": "us-east-1[31m",
+        "contract_term": null,
+        "payment_option": null,
+        "upfront_one_time_cost": "307",
+        "breakeven_days": "31",
+        "discount_rate": "0.31",
         "archera_product_support": {
           "status": "supported",
           "source": "https://docs.archera.ai/help-center/getting-started/supported-reservable-services",
-          "evidence": "AWS Reserved Instances table, service \"EC2\": Guaranteed terms \"30 day, 1 year\". Mapping of API type \"aws/AmazonEC2\" to page service \"EC2\" is inferred from the schema example; not stated by Archera."
-        }
+          "evidence": "AWS Reserved Instances table, service \"EC2\": Guaranteed terms \"30 day, 1 year\". Mapping of API type \"aws/AmazonEC2\" to page service \"EC2\" is inferred from the schema example; not stated by Archera.",
+          "underwriting_allowance": "unknown",
+          "customer_eligibility": "unknown"
+        },
+        "commitment_type": "aws/AmazonEC2",
+        "offer_id": "30000000-0000-4000-8000-000000000001[31m",
+        "provider": "aws",
+        "lease_attached": false,
+        "is_current": true
       },
       "candidates": [
         {
-          "is_current": false,
-          "offer_id": "40000000-0000-4000-8000-000000000002",
-          "commitment_type": "aws/savingsplan/Compute",
-          "provider": "aws",
-          "region": "eu-west-1[31m",
-          "contract_term": "one_year_gris",
-          "payment_option": "no_upfront",
-          "lease_attached": true,
-          "archera_offer_name": "Name[31mFourNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
-          "discount_rate": "0.41",
-          "breakeven_days": "41",
-          "totals": {
-            "monthly_rate_730h": {
-              "commitment_cost_total": "401",
-              "cloud_provider_cost": "402",
-              "premium": "403",
-              "gross_savings": "404",
-              "net_savings": "405",
-              "covered_on_demand_cost": "406"
-            },
-            "upfront_cost_one_time": "407"
+          "monthly": {
+            "monthly_730h_commitment_cost_total": "401",
+            "monthly_730h_cloud_provider_cost": "402",
+            "monthly_730h_archera_premium": "403",
+            "monthly_730h_gross_savings": "404",
+            "monthly_730h_net_savings": "405",
+            "monthly_730h_covered_on_demand_cost": "406"
           },
           "delta_vs_current": {
-            "monthly_net_savings": "408",
-            "upfront_cost": "409",
+            "monthly_730h_net_savings": "408",
+            "upfront_one_time_cost": "409",
             "discount_rate": "0.42",
             "breakeven_days": "42"
           },
+          "lease_menu_item_id": "40000000-0000-4000-8000-0000000000a1",
+          "archera_offer_name": "Name[31mFourNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+          "region": "eu-west-1[31m",
+          "contract_term": "one_year_gris",
+          "payment_option": "no_upfront",
+          "upfront_one_time_cost": "407",
+          "breakeven_days": "41",
+          "discount_rate": "0.41",
           "archera_product_support": {
             "status": "supported",
             "source": "https://docs.archera.ai/help-center/getting-started/supported-reservable-services",
-            "evidence": "AWS Savings Plans table, \"Compute Savings Plan\": Guaranteed terms \"30 day, 1 year\". Mapping of API type \"aws/savingsplan/Compute\" to page service \"Compute Savings Plan\" is inferred from the schema example; not stated by Archera."
-          }
+            "evidence": "AWS Savings Plans table, \"Compute Savings Plan\": Guaranteed terms \"30 day, 1 year\". Mapping of API type \"aws/savingsplan/Compute\" to page service \"Compute Savings Plan\" is inferred from the schema example; not stated by Archera.",
+            "underwriting_allowance": "unknown",
+            "customer_eligibility": "unknown"
+          },
+          "archera_offer_name_note": "Archera's name for this offer; a plan comparison is a hypothetical rollup, not a bindable quote, and an insured target is subject to Archera underwriting allowances, not a guarantee.",
+          "commitment_type": "aws/savingsplan/Compute",
+          "offer_id": "40000000-0000-4000-8000-000000000002",
+          "provider": "aws",
+          "lease_attached": true,
+          "is_current": false
         },
         {
-          "is_current": false,
-          "offer_id": "50000000-0000-4000-8000-000000000003",
-          "commitment_type": "aws/Unlisted[31m",
-          "provider": "aws",
-          "region": "ap-south-1",
-          "contract_term": "six_month_gris",
-          "payment_option": "all_upfront",
-          "lease_attached": false,
-          "archera_offer_name": null,
-          "discount_rate": "0.51",
-          "breakeven_days": null,
-          "totals": {
-            "monthly_rate_730h": {
-              "commitment_cost_total": "501",
-              "cloud_provider_cost": "502",
-              "premium": "503",
-              "gross_savings": "504",
-              "net_savings": null,
-              "covered_on_demand_cost": "506"
-            },
-            "upfront_cost_one_time": "507"
+          "monthly": {
+            "monthly_730h_commitment_cost_total": "501",
+            "monthly_730h_cloud_provider_cost": "502",
+            "monthly_730h_archera_premium": "503",
+            "monthly_730h_gross_savings": "504",
+            "monthly_730h_net_savings": null,
+            "monthly_730h_covered_on_demand_cost": "506"
           },
           "delta_vs_current": {
-            "monthly_net_savings": "508",
-            "upfront_cost": "509",
+            "monthly_730h_net_savings": "508",
+            "upfront_one_time_cost": "509",
             "discount_rate": "0.52",
             "breakeven_days": null
           },
+          "lease_menu_item_id": null,
+          "region": "ap-south-1",
+          "contract_term": "six_month_gris",
+          "payment_option": "all_upfront",
+          "upfront_one_time_cost": "507",
+          "breakeven_days": null,
+          "discount_rate": "0.51",
           "archera_product_support": {
-            "status": "unknown"
-          }
+            "status": "unknown",
+            "underwriting_allowance": "unknown",
+            "customer_eligibility": "unknown"
+          },
+          "commitment_type": "aws/Unlisted[31m",
+          "offer_id": "50000000-0000-4000-8000-000000000003",
+          "provider": "aws",
+          "lease_attached": false,
+          "is_current": false
         }
       ]
     },
     {
       "line_item_id": "71000000-0000-4000-8000-0000000000c2",
       "current": {
-        "is_current": true,
-        "offer_id": "70000000-0000-4000-8000-000000000004",
-        "commitment_type": "aws/AmazonRDS",
-        "provider": "aws",
-        "region": "us-west-2",
-        "contract_term": null,
-        "payment_option": null,
-        "lease_attached": false,
-        "archera_offer_name": "Row Two Current",
-        "discount_rate": "0.71",
-        "breakeven_days": "71",
-        "totals": {
-          "monthly_rate_730h": {
-            "commitment_cost_total": "701",
-            "cloud_provider_cost": "702",
-            "premium": "703",
-            "gross_savings": "704",
-            "net_savings": "705",
-            "covered_on_demand_cost": "706"
-          },
-          "upfront_cost_one_time": "707"
+        "monthly": {
+          "monthly_730h_commitment_cost_total": "701",
+          "monthly_730h_cloud_provider_cost": "702",
+          "monthly_730h_archera_premium": "703",
+          "monthly_730h_gross_savings": "704",
+          "monthly_730h_net_savings": "705",
+          "monthly_730h_covered_on_demand_cost": "706"
         },
         "delta_vs_current": {
-          "monthly_net_savings": "708",
-          "upfront_cost": "709",
+          "monthly_730h_net_savings": "708",
+          "upfront_one_time_cost": "709",
           "discount_rate": "0.72",
           "breakeven_days": "72"
         },
+        "lease_menu_item_id": null,
+        "archera_offer_name": "Row Two Current",
+        "region": "us-west-2",
+        "contract_term": null,
+        "payment_option": null,
+        "upfront_one_time_cost": "707",
+        "breakeven_days": "71",
+        "discount_rate": "0.71",
         "archera_product_support": {
-          "status": "unknown"
-        }
+          "status": "unknown",
+          "underwriting_allowance": "unknown",
+          "customer_eligibility": "unknown"
+        },
+        "archera_offer_name_note": "Archera's name for this offer; a plan comparison is a hypothetical rollup, not a bindable quote, and an insured target is subject to Archera underwriting allowances, not a guarantee.",
+        "commitment_type": "aws/AmazonRDS",
+        "offer_id": "70000000-0000-4000-8000-000000000004",
+        "provider": "aws",
+        "lease_attached": false,
+        "is_current": true
       },
       "candidates": [
         {
-          "is_current": false,
-          "offer_id": "80000000-0000-4000-8000-000000000005",
-          "commitment_type": "aws/AmazonElastiCache",
-          "provider": "aws",
-          "region": "ca-central-1",
-          "contract_term": "three_month_gris",
-          "payment_option": "partial_upfront",
-          "lease_attached": false,
-          "archera_offer_name": null,
-          "discount_rate": "0.81",
-          "breakeven_days": "81",
-          "totals": {
-            "monthly_rate_730h": {
-              "commitment_cost_total": "801",
-              "cloud_provider_cost": "802",
-              "premium": "803",
-              "gross_savings": "804",
-              "net_savings": "805",
-              "covered_on_demand_cost": "806"
-            },
-            "upfront_cost_one_time": "807"
+          "monthly": {
+            "monthly_730h_commitment_cost_total": "801",
+            "monthly_730h_cloud_provider_cost": "802",
+            "monthly_730h_archera_premium": "803",
+            "monthly_730h_gross_savings": "804",
+            "monthly_730h_net_savings": "805",
+            "monthly_730h_covered_on_demand_cost": "806"
           },
           "delta_vs_current": {
-            "monthly_net_savings": "808",
-            "upfront_cost": "809",
+            "monthly_730h_net_savings": "808",
+            "upfront_one_time_cost": "809",
             "discount_rate": "0.82",
             "breakeven_days": "82"
           },
+          "lease_menu_item_id": null,
+          "region": "ca-central-1",
+          "contract_term": "three_month_gris",
+          "payment_option": "partial_upfront",
+          "upfront_one_time_cost": "807",
+          "breakeven_days": "81",
+          "discount_rate": "0.81",
           "archera_product_support": {
-            "status": "unknown"
-          }
+            "status": "unknown",
+            "underwriting_allowance": "unknown",
+            "customer_eligibility": "unknown"
+          },
+          "commitment_type": "aws/AmazonElastiCache",
+          "offer_id": "80000000-0000-4000-8000-000000000005",
+          "provider": "aws",
+          "lease_attached": false,
+          "is_current": false
         }
       ]
     }
