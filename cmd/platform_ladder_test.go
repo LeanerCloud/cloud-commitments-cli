@@ -1,0 +1,73 @@
+package main
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	platformLadderConfigsFixture  = `{"configs":[{"id":"11111111-1111-4111-8111-111111111111","cloud_account_id":"22222222-2222-4222-8222-222222222222","provider":"aws","enabled":true,"mode":"email_approval","cadence":"daily","target_coverage":100,"buffer_fraction":0.1,"baseline_percentile":5,"lookback_days":30,"max_actions_per_run":10,"buffer_utilization_threshold":90,"created_at":"2026-11-01T00:00:00Z","updated_at":"2026-11-01T00:00:00Z"}]}`
+	platformLadderRunsFixture     = `{"runs":[{"id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","status":"planned","total_hourly_commit":"2.5","baseline_usd_hr":"100","target_usd_hr":"100","existing_usd_hr":"60","gap_usd_hr":"40","started_at":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z","actions":[{"action":"purchase","layer":"compute-sp","rationale":"ramp step 0"}]}],"total_count":1}`
+	platformLadderTranchesFixture = `{"events":[{"id":"44444444-4444-4444-8444-444444444444","run_id":"33333333-3333-4333-8333-333333333333","config_id":"11111111-1111-4111-8111-111111111111","layer_type":"compute-sp","term":"1yr","payment_option":"no-upfront","amount_usd_hr":"2.5","revision":1,"status":"scheduled","run_status":"planned","scheduled_date":"2026-11-12T10:00:00Z","created_at":"2026-11-12T10:00:00Z"}],"total_usd_hr":"2.5","total_count":1}`
+)
+
+func platformLadderMock(t *testing.T, fn func(*http.Request) (int, string)) *[]string {
+	t.Helper()
+	var seen []string
+	platformPlanHTTPClient = &http.Client{Transport: platformPlanTransport(func(r *http.Request) (*http.Response, error) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		assert.Equal(t, platformPlanTestKey, r.Header.Get("X-API-Key"))
+		seen = append(seen, r.URL.Path+"?"+r.URL.RawQuery)
+		code, body := fn(r)
+		return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: &platformPlanBody{data: body}, Request: r}, nil
+	})}
+	return &seen
+}
+
+func runPlatformLadder(t *testing.T, args ...string) (string, string, error) {
+	t.Helper()
+	grp, _, err := rootCmd.Find([]string{"platform-ladder"})
+	require.NoError(t, err)
+	for _, sub := range grp.Commands() {
+		for _, name := range []string{"format", "account-id", "provider", "after-created-at", "after-id"} {
+			if f := sub.Flags().Lookup(name); f != nil {
+				require.NoError(t, f.Value.Set(f.DefValue))
+				f.Changed = false
+			}
+		}
+	}
+	return platformPlanRun(t, context.Background(), args...)
+}
+
+func TestPlatformLadderEndpointsAndFormats(t *testing.T) {
+	platformPlanEnv(t)
+	acct, runID := "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	routes := map[string]string{"/api/ladder/configs": platformLadderConfigsFixture, "/api/ladder/runs": platformLadderRunsFixture, "/api/ladder/tranches": platformLadderTranchesFixture}
+	for _, tc := range []struct {
+		name, want, path string
+		args             []string
+	}{
+		{"configs json", `"cadence": "daily"`, "/api/ladder/configs?", []string{"platform-ladder", "configs", "--format", "json"}},
+		{"configs table", "email_approval", "/api/ladder/configs?", []string{"platform-ladder", "configs", "--format", "table"}},
+		{"runs json", `"total_hourly_commit": "2.5"`, "/api/ladder/runs?", []string{"platform-ladder", "runs", "--account-id", acct, "--provider", "aws", "--format", "json"}},
+		{"run get table", runID, "/api/ladder/runs?", []string{"platform-ladder", "run", runID, "--account-id", acct, "--provider", "aws", "--format", "table"}},
+		{"tranches json", `"total_usd_hr": "2.5"`, "/api/ladder/tranches?", []string{"platform-ladder", "tranches", "--account-id", acct, "--provider", "aws", "--format", "json"}},
+		{"tranches table", "compute-sp", "/api/ladder/tranches?", []string{"platform-ladder", "tranches", "--account-id", acct, "--provider", "aws", "--format", "table"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seen := platformLadderMock(t, func(r *http.Request) (int, string) { return 200, routes[r.URL.Path] })
+			out, sinks, err := runPlatformLadder(t, tc.args...)
+			require.NoError(t, err)
+			assert.Empty(t, sinks)
+			assert.Contains(t, out, tc.want)
+			assert.NotContains(t, out, platformPlanTestKey)
+			require.Len(t, *seen, 1)
+			assert.True(t, strings.HasPrefix((*seen)[0], tc.path))
+		})
+	}
+}
