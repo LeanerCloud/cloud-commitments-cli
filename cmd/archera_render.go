@@ -27,6 +27,9 @@ const (
 	archeraPremiumNote  = "Totals include the Archera premium. The API reports no currency, so amounts are unlabelled."
 	archeraMaxFieldSize = 256
 	archeraMaxErrorSize = 512
+	archeraCurrencyNote = "currency not provided by Archera"
+	archeraBasisNote    = "Monthly figures are 730-hour monthly rates; the Archera premium is already included in commitment cost totals; upfront figures are one-time amounts and are never summed with monthly rates."
+	archeraDeltaNote    = "Hypothetical deltas compare against the current plan, not against on-demand."
 )
 
 // archeraSanitize strips control characters (ESC, C1 and the rest of
@@ -150,6 +153,7 @@ type archeraComparisonDTO struct { //nolint:govet // fieldalignment: field order
 	PlanID                string                   `json:"plan_id"`
 	FetchedAt             string                   `json:"fetched_at"`
 	Currency              *string                  `json:"currency"`
+	IsCalculating         *bool                    `json:"is_calculating,omitempty"`
 	PremiumIncluded       bool                     `json:"premium_included"`
 	MonthlyBasis          string                   `json:"monthly_basis"`
 	UpfrontBasis          string                   `json:"upfront_basis"`
@@ -214,13 +218,13 @@ func (m *archeraMoneyMapper) offer(e insurance.OfferEntry) archeraOfferDTO {
 	}
 }
 
-func buildArcheraDTO(c *insurance.Comparison) (archeraComparisonDTO, error) {
+func buildArcheraDTO(c *insurance.Comparison, plan *insurance.Plan) (*archeraComparisonDTO, error) {
 	m := &archeraMoneyMapper{}
 	dto := archeraComparisonDTO{
 		Title:                 archeraTitle,
 		PlanID:                archeraSanitize(c.PlanID),
 		FetchedAt:             c.FetchedAt.UTC().Format("2006-01-02T15:04:05Z"),
-		Currency:              archeraSanitizePtr(c.Currency),
+		Currency:              nil,
 		PremiumIncluded:       true,
 		MonthlyBasis:          archeraMonthlyBasis,
 		UpfrontBasis:          archeraUpfrontBasis,
@@ -231,6 +235,10 @@ func buildArcheraDTO(c *insurance.Comparison) (archeraComparisonDTO, error) {
 		Rows:                  []archeraRowDTO{},
 		NonGatingDisclosure:   common.ArcheraNonGatingDisclosure,
 		SponsorshipDisclosure: common.ArcheraSponsorshipDisclosure,
+	}
+	if plan != nil {
+		calc := plan.IsCalculating
+		dto.IsCalculating = &calc
 	}
 	for i := range c.Hypotheticals {
 		h := &c.Hypotheticals[i]
@@ -263,9 +271,9 @@ func buildArcheraDTO(c *insurance.Comparison) (archeraComparisonDTO, error) {
 		dto.Rows = append(dto.Rows, rd)
 	}
 	if m.err != nil {
-		return archeraComparisonDTO{}, m.err
+		return nil, m.err
 	}
-	return dto, nil
+	return &dto, nil
 }
 
 func archeraMaskComparisonStrings(v reflect.Value, key string) {
@@ -294,7 +302,7 @@ func archeraMaskComparisonStrings(v reflect.Value, key string) {
 func renderArcheraComparison(dto *archeraComparisonDTO, format, key string) ([]byte, error) {
 	archeraMaskComparisonStrings(reflect.ValueOf(dto).Elem(), key)
 	var jsonBuf bytes.Buffer
-	if err := renderArcheraJSON(&jsonBuf, *dto); err != nil {
+	if err := renderArcheraJSON(&jsonBuf, dto); err != nil {
 		return nil, err
 	}
 	if archeraJSONHasKey(jsonBuf.Bytes(), key) {
@@ -304,7 +312,7 @@ func renderArcheraComparison(dto *archeraComparisonDTO, format, key string) ([]b
 		return jsonBuf.Bytes(), nil
 	}
 	var tableBuf bytes.Buffer
-	if err := renderArcheraTable(&tableBuf, *dto); err != nil {
+	if err := renderArcheraTable(&tableBuf, dto); err != nil {
 		return nil, err
 	}
 	if strings.Contains(archeraSkeleton(tableBuf.String()), archeraSkeleton(key)) {
@@ -313,7 +321,7 @@ func renderArcheraComparison(dto *archeraComparisonDTO, format, key string) ([]b
 	return tableBuf.Bytes(), nil
 }
 
-func renderArcheraJSON(w io.Writer, dto archeraComparisonDTO) error {
+func renderArcheraJSON(w io.Writer, dto *archeraComparisonDTO) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(dto)
@@ -333,12 +341,24 @@ func archeraTotalsLine(t archeraTotalsDTO) string {
 		archeraStr(m.NetSavings), archeraStr(m.CoveredOnDemandCost), archeraMonthlyBasis, archeraStr(t.UpfrontCost), archeraUpfrontBasis)
 }
 
-func renderArcheraTable(w io.Writer, d archeraComparisonDTO) error {
+func archeraCalculatingStr(b *bool) string {
+	if b == nil {
+		return "unknown"
+	}
+	if *b {
+		return "true"
+	}
+	return "false"
+}
+
+func renderArcheraTable(w io.Writer, d *archeraComparisonDTO) error {
 	var b strings.Builder
 	p := func(format string, a ...any) { fmt.Fprintf(&b, format+"\n", a...) }
 	p("%s", d.Title)
-	p("Plan: %s   Fetched: %s", d.PlanID, d.FetchedAt)
-	p("%s", archeraPremiumNote)
+	p("Plan: %s   Fetched: %s   Calculating: %s", d.PlanID, d.FetchedAt, archeraCalculatingStr(d.IsCalculating))
+	p("%s", archeraCurrencyNote)
+	p("%s", archeraBasisNote)
+	p("%s", archeraDeltaNote)
 	p("%s", d.PlanWide)
 	p("%s", d.Caveat)
 	p("")
@@ -387,8 +407,8 @@ func writeArcheraOffer(p func(string, ...any), kind string, o archeraOfferDTO) {
 		archeraStr(o.DeltaVsCurrent.MonthlyNetSavings), archeraStr(o.DeltaVsCurrent.UpfrontCost),
 		archeraStr(o.DeltaVsCurrent.DiscountRate), archeraStr(o.DeltaVsCurrent.BreakevenDays))
 	if o.ArcheraProductSupport.Status == string(insurance.ProductSupportSupported) {
-		p("    Archera product support: supported (%s; %s)", o.ArcheraProductSupport.Source, o.ArcheraProductSupport.Evidence)
+		p("    Archera product support: supported (underwriting allowance: unknown, customer eligibility: unknown; %s; %s)", o.ArcheraProductSupport.Source, o.ArcheraProductSupport.Evidence)
 	} else {
-		p("    Archera product support: unknown")
+		p("    Archera product support: unknown (underwriting allowance: unknown, customer eligibility: unknown)")
 	}
 }

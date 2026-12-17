@@ -100,8 +100,16 @@ func setupArchera(t *testing.T, handler http.HandlerFunc) *archeraRecorder {
 	return rec
 }
 
-func okHandler(w http.ResponseWriter, _ *http.Request) {
+func archeraPlanFixture() string {
+	return `{"id":"` + archeraTestPlan + `","status":"reviewed","is_calculating":false,"fee_hourly":0,"savings_hourly":0,"commitment_coverage":0,"monthly_savings":0}`
+}
+
+func okHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	if !strings.HasSuffix(r.URL.Path, "/comparison") {
+		_, _ = w.Write([]byte(archeraPlanFixture()))
+		return
+	}
 	_, _ = w.Write([]byte(archeraComparisonFixture()))
 }
 
@@ -276,14 +284,16 @@ func TestArcheraComparisonTable(t *testing.T) {
 	out, errOut, err := runArchera(t, fullEnv())
 	require.NoError(t, err)
 
-	require.Len(t, rec.requests, 1)
+	require.Len(t, rec.requests, 2)
 	req := rec.requests[0]
 	assert.Equal(t, http.MethodGet, req.Method)
 	assert.Equal(t, "/v1/org/"+archeraTestOrg+"/commitment-plans/"+archeraTestPlan+"/comparison", req.URL.Path)
 	assert.Empty(t, req.URL.RawQuery)
 	assert.Equal(t, archeraTestKey, req.Header.Get("x-api-key"))
+	assert.Equal(t, "/v1/org/"+archeraTestOrg+"/commitment-plans/"+archeraTestPlan, rec.requests[1].URL.Path)
 
 	checkArcheraGolden(t, "archera_table.golden", out)
+	assert.Contains(t, out, "Calculating: false")
 	assert.Contains(t, out, "never a bindable insurance quote")
 	assert.Contains(t, out, "103.1234567890123456789", "long decimal kept exact, not float64")
 	assert.NotContains(t, strings.ToLower(out), "insured quote")
@@ -304,9 +314,44 @@ func TestArcheraComparisonJSON(t *testing.T) {
 	require.NoError(t, dec.Decode(&doc), "stdout must be exactly one JSON document")
 	assert.False(t, dec.More())
 	assert.NotContains(t, doc, "disclosures")
+	assert.Equal(t, false, doc["is_calculating"])
 	assert.NotContains(t, out, archeraTestKey)
 	assertArcheraNoControlChars(t, out)
 	checkArcheraGolden(t, "archera_json.golden", out)
+}
+
+func TestArcheraComparisonIsCalculatingAndPlanError(t *testing.T) {
+	setupArchera(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if !strings.HasSuffix(r.URL.Path, "/comparison") {
+			_, _ = w.Write([]byte(strings.Replace(archeraPlanFixture(), `"is_calculating":false`, `"is_calculating":true`, 1)))
+			return
+		}
+		_, _ = w.Write([]byte(archeraComparisonFixture()))
+	})
+	jsonOut, _, err := runArchera(t, fullEnv(), "--format", "json")
+	require.NoError(t, err)
+	var dto insurance.ComparisonDTO
+	require.NoError(t, json.Unmarshal([]byte(jsonOut), &dto))
+	require.NotNil(t, dto.IsCalculating)
+	assert.True(t, *dto.IsCalculating)
+
+	tableOut, _, err := runArchera(t, fullEnv(), "--format", "table")
+	require.NoError(t, err)
+	assert.Contains(t, tableOut, "Calculating: true")
+
+	setupArchera(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/comparison") {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"bad key ` + archeraTestKey + `"}`))
+			return
+		}
+		_, _ = w.Write([]byte(archeraComparisonFixture()))
+	})
+	out, errOut, err := runArchera(t, fullEnv(), "--format", "json")
+	require.ErrorContains(t, err, "HTTP 403")
+	assert.Empty(t, out)
+	assert.NotContains(t, out+errOut+err.Error(), archeraTestKey)
 }
 
 func TestArcheraMoneyExact(t *testing.T) {
@@ -330,7 +375,7 @@ func TestArcheraMoneyExact(t *testing.T) {
 	_, err = buildArcheraDTO(&insurance.Comparison{
 		PlanID:  archeraTestPlan,
 		Current: insurance.Totals{Monthly: insurance.Financials{Premium: big.NewRat(1, 3)}},
-	})
+	}, nil)
 	require.ErrorIs(t, err, insurance.ErrUnrepresentable)
 }
 
@@ -339,7 +384,13 @@ func TestArcheraComparisonKeySkeletonGuard(t *testing.T) {
 		for _, format := range []string{"json", "table"} {
 			t.Run(format+"/"+key, func(t *testing.T) {
 				body := strings.Replace(archeraComparisonFixture(), "30000000-0000-4000-8000-000000000001", "x"+key+"y", 1)
-				setupArchera(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) })
+				setupArchera(t, func(w http.ResponseWriter, r *http.Request) {
+					if !strings.HasSuffix(r.URL.Path, "/comparison") {
+						_, _ = w.Write([]byte(archeraPlanFixture()))
+						return
+					}
+					_, _ = w.Write([]byte(body))
+				})
 				env := fullEnv()
 				env[archeraEnvAPIKey] = key
 				out, errOut, err := runArchera(t, env, "--format", format)
@@ -356,11 +407,11 @@ func TestArcheraComparisonKeySkeletonGuard(t *testing.T) {
 			LineItemID: "li-1",
 			Current:    insurance.OfferEntry{Provider: "ab", CommitmentType: "cdef"},
 		}},
-	})
+	}, nil)
 	require.NoError(t, err)
-	_, err = renderArcheraComparison(&dto, "json", `"plan_id": "p1"`)
+	_, err = renderArcheraComparison(dto, "json", `"plan_id": "p1"`)
 	require.Error(t, err)
-	_, err = renderArcheraComparison(&dto, "table", "ab cdef")
+	_, err = renderArcheraComparison(dto, "table", "ab cdef")
 	require.Error(t, err)
 }
 
@@ -433,7 +484,7 @@ func TestArcheraNoKeyFlagAndStructsRedacted(t *testing.T) {
 	check := func(label string) {
 		comparison, err := insurance.DecodeComparison(strings.NewReader(archeraComparisonFixture()), archeraTestOrg, archeraTestPlan, time.Unix(0, 0))
 		require.NoError(t, err)
-		dto, err := buildArcheraDTO(comparison)
+		dto, err := buildArcheraDTO(comparison, nil)
 		require.NoError(t, err)
 		for _, v := range []any{archeraOpts, &archeraOpts, dto, &dto} {
 			for _, f := range []string{"%v", "%+v", "%#v", "%s"} {
@@ -476,7 +527,7 @@ func TestArcheraDTOSanitizesEveryVendorString(t *testing.T) {
 		Rows: []insurance.ComparisonRow{{LineItemID: dirty("row"), Current: entry("c"), Candidates: []insurance.OfferEntry{entry("k")}}},
 	}
 	var buf bytes.Buffer
-	dto, err := buildArcheraDTO(c)
+	dto, err := buildArcheraDTO(c, nil)
 	require.NoError(t, err)
 	require.NoError(t, renderArcheraJSON(&buf, dto))
 	assertArcheraNoControlChars(t, buf.String())
@@ -484,11 +535,10 @@ func TestArcheraDTOSanitizesEveryVendorString(t *testing.T) {
 	require.NoError(t, renderArcheraTable(&buf, dto))
 	assertArcheraNoControlChars(t, buf.String())
 	assert.Equal(t, "plan[31m", dto.PlanID)
-	require.NotNil(t, dto.Currency)
-	assert.Equal(t, "usd[31m", *dto.Currency)
+	assert.Nil(t, dto.Currency)
 	buf.Reset()
 	require.NoError(t, renderArcheraJSON(&buf, dto))
-	assert.Contains(t, buf.String(), `"currency": "usd[31m"`)
+	assert.Contains(t, buf.String(), `"currency": null`)
 }
 
 func TestArcheraFlagsOverrideEnvironment(t *testing.T) {
@@ -497,8 +547,9 @@ func TestArcheraFlagsOverrideEnvironment(t *testing.T) {
 	flagPlan := "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 	_, _, err := runArchera(t, fullEnv(), "--org-id", flagOrg, "--plan-id", flagPlan)
 	require.NoError(t, err)
-	require.Len(t, rec.requests, 1)
+	require.Len(t, rec.requests, 2)
 	assert.Equal(t, "/v1/org/"+flagOrg+"/commitment-plans/"+flagPlan+"/comparison", rec.requests[0].URL.Path)
+	assert.Equal(t, "/v1/org/"+flagOrg+"/commitment-plans/"+flagPlan, rec.requests[1].URL.Path)
 }
 
 // Decode errors from pkg/insurance echo the rejected vendor value, so the

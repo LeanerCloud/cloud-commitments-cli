@@ -37,7 +37,7 @@ func listingWire(t *testing.T, number int) string {
 func listingHandler(t *testing.T, total int, late http.HandlerFunc) http.HandlerFunc {
 	t.Helper()
 	return func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/comparison") {
+		if strings.HasSuffix(r.URL.Path, "/comparison") || strings.HasSuffix(r.URL.Path, archeraTestPlan) {
 			okHandler(w, r)
 			return
 		}
@@ -119,7 +119,7 @@ func TestArcheraLineItemsWindowsAndComparisonReuse(t *testing.T) {
 				assert.Len(t, raw["line_items"].([]any)[0].(map[string]any), 13)
 				_, _, err = runArchera(t, fullEnv(), "--line-item-ids", row.LineItemID)
 				require.NoError(t, err)
-				require.Len(t, rec.requests, 3)
+				require.Len(t, rec.requests, 4)
 				assert.Equal(t, []string{row.LineItemID}, rec.requests[2].URL.Query()["line_item_ids"])
 			}
 		})

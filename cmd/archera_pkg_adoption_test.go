@@ -39,17 +39,24 @@ func TestArcheraComparisonSelectedAmountContract(t *testing.T) {
 					}
 					wire, err := json.Marshal(body)
 					require.NoError(t, err)
-					rec := setupArchera(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(wire) })
+					rec := setupArchera(t, func(w http.ResponseWriter, r *http.Request) {
+						if !strings.HasSuffix(r.URL.Path, "/comparison") {
+							_, _ = w.Write([]byte(archeraPlanFixture()))
+							return
+						}
+						_, _ = w.Write(wire)
+					})
 					out, stderr, err := runArchera(t, fullEnv(), "--format", "json")
 					if variant == "zero" {
 						require.NoError(t, err)
 						assert.NotEmpty(t, out)
+						require.Len(t, rec.requests, 2)
 					} else {
 						require.ErrorContains(t, err, "selected_amount")
 						assert.Empty(t, out)
 						assert.NotContains(t, stderr+err.Error(), archeraTestKey)
+						require.Len(t, rec.requests, 1)
 					}
-					require.Len(t, rec.requests, 1)
 				})
 			}
 		}
@@ -69,7 +76,13 @@ func TestArcheraComparisonAcceptedWireDecimalPrecision(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			wire := strings.Replace(archeraComparisonFixture(), `"total":101`, `"total":`+tc.token, 1)
 			require.NotEqual(t, archeraComparisonFixture(), wire)
-			rec := setupArchera(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(wire)) })
+			rec := setupArchera(t, func(w http.ResponseWriter, r *http.Request) {
+				if !strings.HasSuffix(r.URL.Path, "/comparison") {
+					_, _ = w.Write([]byte(archeraPlanFixture()))
+					return
+				}
+				_, _ = w.Write([]byte(wire))
+			})
 			client, err := insurance.NewClient(insurance.Config{APIKey: insurance.NewSecret(archeraTestKey), OrgID: archeraTestOrg}, archeraHTTPClient)
 			require.NoError(t, err)
 			comparison, err := client.Comparison(context.Background(), insurance.ComparisonRequest{PlanID: archeraTestPlan})
@@ -89,14 +102,15 @@ func TestArcheraComparisonAcceptedWireDecimalPrecision(t *testing.T) {
 				require.Error(t, err)
 				assert.Empty(t, out)
 				assert.NotContains(t, stderr+err.Error(), archeraTestKey)
+				assert.Len(t, rec.requests, 2)
 			} else {
 				require.NoError(t, err)
 				var dto archeraComparisonDTO
 				require.NoError(t, json.Unmarshal([]byte(out), &dto))
 				require.NotNil(t, dto.Current.Monthly.CommitmentCostTotal)
 				assert.Equal(t, tc.want, *dto.Current.Monthly.CommitmentCostTotal)
+				assert.Len(t, rec.requests, 3)
 			}
-			assert.Len(t, rec.requests, 2)
 		})
 	}
 }

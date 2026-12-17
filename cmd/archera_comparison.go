@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -9,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -96,15 +98,21 @@ func runArcheraComparison(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	comparison, err := client.Comparison(cmd.Context(), req)
+	ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)
+	defer cancel()
+	comparison, err := client.Comparison(ctx, req)
 	if err != nil {
 		return archeraSafeError(err, key)
 	}
-	dto, err := buildArcheraDTO(comparison)
+	plan, err := client.Plan(ctx, planID)
 	if err != nil {
 		return archeraSafeError(err, key)
 	}
-	out, err := renderArcheraComparison(&dto, format, key)
+	dto, err := buildArcheraDTO(comparison, plan)
+	if err != nil {
+		return archeraSafeError(err, key)
+	}
+	out, err := renderArcheraComparison(dto, format, key)
 	if err != nil {
 		return err
 	}

@@ -69,7 +69,12 @@ shows the sanitized HTTP status and message, plus `Retry-After` when given
   bindable quote, not a guarantee, and not mapped onto recommendation rows or
   CSV output.
 - Product support is `supported` only when Archera's documentation lists the
-  commitment type; otherwise `unknown`.
+  commitment type; otherwise `unknown`. `underwriting_allowance` and
+  `customer_eligibility` are always `unknown` because the Archera API exposes
+  neither.
+- The command also reads plan metadata (`/commitment-plans/<plan-id>`) and
+  reports `is_calculating` in JSON (`Calculating:` in the table) so you can see
+  whether Archera is still recomputing the plan.
 - Archera sponsors CUDly development. The command prints the same two
   disclosures as the post-purchase message, in both formats
   (`non_gating_disclosure` and `sponsorship_disclosure` in JSON).

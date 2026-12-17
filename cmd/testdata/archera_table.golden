@@ -1,6 +1,8 @@
 Archera commitment plan comparison (read-only)
-Plan: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb   Fetched: <fetched>
-Totals include the Archera premium. The API reports no currency, so amounts are unlabelled.
+Plan: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb   Fetched: <fetched>   Calculating: false
+currency not provided by Archera
+Monthly figures are 730-hour monthly rates; the Archera premium is already included in commitment cost totals; upfront figures are one-time amounts and are never summed with monthly rates.
+Hypothetical deltas compare against the current plan, not against on-demand.
 This comparison covers the whole Archera plan. It is not mapped onto CUDly recommendation rows or recommendation CSV output.
 A plan comparison is a hypothetical rollup, never a bindable insurance quote, and never a purchase. An insured target of 100% is a requested target subject to Archera underwriting allowances, not a guarantee. The API exposes no per-line product support or allowance verdict, so product support and allowance are shown as unknown unless Archera's documentation says otherwise.
 
@@ -28,18 +30,18 @@ Line item 70000000-0000-4000-8000-0000000000c1[31m
     discount rate 0.31 (0-1 basis), breakeven days 31
     commitment cost 301, cloud provider cost 302, premium 303, gross savings 304, net savings 305, covered on-demand 306 (730-hour monthly rate); upfront 307 (one-time)
     delta vs current: monthly net savings 308, upfront 309, discount rate 0.32, breakeven days 32
-    Archera product support: supported (https://docs.archera.ai/help-center/getting-started/supported-reservable-services; AWS Reserved Instances table, service "EC2": Guaranteed terms "30 day, 1 year". Mapping of API type "aws/AmazonEC2" to page service "EC2" is inferred from the schema example; not stated by Archera.)
+    Archera product support: supported (underwriting allowance: unknown, customer eligibility: unknown; https://docs.archera.ai/help-center/getting-started/supported-reservable-services; AWS Reserved Instances table, service "EC2": Guaranteed terms "30 day, 1 year". Mapping of API type "aws/AmazonEC2" to page service "EC2" is inferred from the schema example; not stated by Archera.)
   candidate offer 40000000-0000-4000-8000-000000000002: aws aws/savingsplan/Compute, region eu-west-1[31m, term one_year_gris, payment no_upfront, lease attached
     Archera offer name: Name[31mFourNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN
     discount rate 0.41 (0-1 basis), breakeven days 41
     commitment cost 401, cloud provider cost 402, premium 403, gross savings 404, net savings 405, covered on-demand 406 (730-hour monthly rate); upfront 407 (one-time)
     delta vs current: monthly net savings 408, upfront 409, discount rate 0.42, breakeven days 42
-    Archera product support: supported (https://docs.archera.ai/help-center/getting-started/supported-reservable-services; AWS Savings Plans table, "Compute Savings Plan": Guaranteed terms "30 day, 1 year". Mapping of API type "aws/savingsplan/Compute" to page service "Compute Savings Plan" is inferred from the schema example; not stated by Archera.)
+    Archera product support: supported (underwriting allowance: unknown, customer eligibility: unknown; https://docs.archera.ai/help-center/getting-started/supported-reservable-services; AWS Savings Plans table, "Compute Savings Plan": Guaranteed terms "30 day, 1 year". Mapping of API type "aws/savingsplan/Compute" to page service "Compute Savings Plan" is inferred from the schema example; not stated by Archera.)
   candidate offer 50000000-0000-4000-8000-000000000003: aws aws/Unlisted[31m, region ap-south-1, term six_month_gris, payment all_upfront
     discount rate 0.51 (0-1 basis), breakeven days unknown
     commitment cost 501, cloud provider cost 502, premium 503, gross savings 504, net savings unknown, covered on-demand 506 (730-hour monthly rate); upfront 507 (one-time)
     delta vs current: monthly net savings 508, upfront 509, discount rate 0.52, breakeven days unknown
-    Archera product support: unknown
+    Archera product support: unknown (underwriting allowance: unknown, customer eligibility: unknown)
 
 Line item 71000000-0000-4000-8000-0000000000c2
   current offer 70000000-0000-4000-8000-000000000004: aws aws/AmazonRDS, region us-west-2, term unknown, payment unknown
@@ -47,12 +49,12 @@ Line item 71000000-0000-4000-8000-0000000000c2
     discount rate 0.71 (0-1 basis), breakeven days 71
     commitment cost 701, cloud provider cost 702, premium 703, gross savings 704, net savings 705, covered on-demand 706 (730-hour monthly rate); upfront 707 (one-time)
     delta vs current: monthly net savings 708, upfront 709, discount rate 0.72, breakeven days 72
-    Archera product support: unknown
+    Archera product support: unknown (underwriting allowance: unknown, customer eligibility: unknown)
   candidate offer 80000000-0000-4000-8000-000000000005: aws aws/AmazonElastiCache, region ca-central-1, term three_month_gris, payment partial_upfront
     discount rate 0.81 (0-1 basis), breakeven days 81
     commitment cost 801, cloud provider cost 802, premium 803, gross savings 804, net savings 805, covered on-demand 806 (730-hour monthly rate); upfront 807 (one-time)
     delta vs current: monthly net savings 808, upfront 809, discount rate 0.82, breakeven days 82
-    Archera product support: unknown
+    Archera product support: unknown (underwriting allowance: unknown, customer eligibility: unknown)
 
 This is entirely optional. CUDly's purchase and management features work fully without Archera.
 For full disclosure, Archera sponsors CUDly's Open Source development from a fraction of their insurance premiums.

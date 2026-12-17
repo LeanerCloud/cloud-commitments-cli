@@ -34,7 +34,7 @@ func TestArcheraComparisonFiltersQuery(t *testing.T) {
 			rec := setupArchera(t, okHandler)
 			out, stderr, err := runArchera(t, fullEnv(), tc.args...)
 			require.NoError(t, err)
-			require.Len(t, rec.requests, 1)
+			require.Len(t, rec.requests, 2)
 			req := rec.requests[0]
 			assert.Equal(t, http.MethodGet, req.Method)
 			assert.Equal(t, "/v1/org/"+archeraTestOrg+"/commitment-plans/"+archeraTestPlan+"/comparison", req.URL.Path)
@@ -103,13 +103,13 @@ func TestArcheraComparisonFiltersHelpAndReset(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = runArchera(t, fullEnv())
 	require.NoError(t, err)
-	require.Len(t, rec.requests, 2)
-	assert.Empty(t, rec.requests[1].URL.RawQuery)
+	require.Len(t, rec.requests, 4)
+	assert.Empty(t, rec.requests[2].URL.RawQuery)
 	for _, flag := range []string{"line-item-ids", "contract-terms", "payment-options"} {
 		assert.False(t, archeraComparisonCmd.Flags().Changed(flag))
 	}
 	rootCmd.SetArgs([]string{"configure-gcp", "--help"})
 	require.NoError(t, rootCmd.Execute())
 	resetHelpFlags()
-	assert.Len(t, rec.requests, 2)
+	assert.Len(t, rec.requests, 4)
 }

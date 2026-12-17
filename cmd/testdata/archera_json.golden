@@ -3,6 +3,7 @@
   "plan_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   "fetched_at": "<fetched>",
   "currency": null,
+  "is_calculating": false,
   "premium_included": true,
   "monthly_basis": "730-hour monthly rate",
   "upfront_basis": "one-time",
