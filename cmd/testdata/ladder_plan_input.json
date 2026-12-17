@@ -1,0 +1,36 @@
+{
+  "config": {
+    "scope": {"provider": "aws", "account_id": "acct-test"},
+    "mode": "email_approval",
+    "cadence": "daily",
+    "ramp": {"steps": [{"after_days": 0, "fraction": 0.5}, {"after_days": 30, "fraction": 0.5}]},
+    "target_coverage_pct": 100,
+    "buffer_fraction": 0.1,
+    "baseline_percentile": 5,
+    "lookback_days": 30,
+    "max_actions_per_run": 10,
+    "buffer_utilization_threshold_pct": 90
+  },
+  "plan_input": {
+    "scope": {"provider": "aws", "account_id": "acct-test"},
+    "now": "2026-11-12T10:00:00Z",
+    "target": "100",
+    "baseline": {"low_water_usd_per_hour": "100", "lookback_days": 30, "percentile": 5},
+    "result": {
+      "net_existing_usd_per_hour": "60",
+      "allocations": [{
+        "layer": "compute-sp", "gap_usd_per_hour": "5",
+        "on_demand_equivalent_usd_per_hour": "5", "rate": "1",
+        "rationale": "test rationale for compute-sp", "data_sources": ["test-source"]
+      }],
+      "reshapes": [{"action": "reshape", "layer": "convertible-ri", "rationale": "buffer utilization below threshold", "data_sources": ["cloudwatch"]}],
+      "holds": [{"action": "hold", "layer": "ec2-instance-sp", "family": "m5", "rationale": "no rate", "data_sources": ["pricing"]}]
+    },
+    "tranches": {
+      "tranches": [
+        {"id": "tr-1", "run_id": "run-abc", "step_index": 0, "status": "scheduled", "fire_after": "2026-11-12T10:00:00Z", "amount_usd_per_hour": "2.5", "layer": "compute-sp", "term": "1yr", "payment_option": "no-upfront", "commitment_rate": "1"},
+        {"id": "tr-2", "run_id": "run-abc", "step_index": 1, "status": "scheduled", "fire_after": "2026-12-12T10:00:00Z", "amount_usd_per_hour": "2.5", "layer": "compute-sp", "term": "1yr", "payment_option": "no-upfront", "commitment_rate": "1"}
+      ]
+    }
+  }
+}
