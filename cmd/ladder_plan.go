@@ -305,6 +305,9 @@ func (r *ladderAllocateResJSON) toAllocateResult() (*ladder.AllocateResult, erro
 	}
 	allocs := make([]ladder.Allocation, 0, len(r.Allocations))
 	for i, a := range r.Allocations {
+		if a.GapUSDPerHour == nil {
+			return nil, fmt.Errorf("allocations[%d].gap_usd_per_hour is required", i)
+		}
 		gap, gErr := parseBoundedRat(fmt.Sprintf("allocations[%d].gap_usd_per_hour", i), a.GapUSDPerHour, func(r *big.Rat) bool { return r.Sign() > 0 }, "> 0")
 		od, oErr := parseBoundedRat(fmt.Sprintf("allocations[%d].on_demand_equivalent_usd_per_hour", i), a.OnDemandEquivalentUSDPerHour, func(r *big.Rat) bool { return r.Sign() >= 0 }, ">= 0")
 		rate, rErr := parseBoundedRat(fmt.Sprintf("allocations[%d].rate", i), a.Rate, func(r *big.Rat) bool { return r.Sign() > 0 && r.Cmp(big.NewRat(1, 1)) <= 0 }, "in (0, 1]")

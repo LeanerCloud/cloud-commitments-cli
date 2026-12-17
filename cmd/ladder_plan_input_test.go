@@ -43,6 +43,19 @@ func TestLadderPlanAllocationBounds(t *testing.T) {
 			require.ErrorContains(t, err, tc.want)
 		})
 	}
+	t.Run("missing gap is rejected", func(t *testing.T) {
+		p := writePatchedLadderInput(t, func(d map[string]any) { delete(ladderAlloc(d), "gap_usd_per_hour") })
+		_, err := runLadderCmd(t, "plan", "--input-json", p, "--format", "json")
+		require.ErrorContains(t, err, "gap_usd_per_hour")
+	})
+	t.Run("missing on-demand and rate stay optional", func(t *testing.T) {
+		p := writePatchedLadderInput(t, func(d map[string]any) {
+			delete(ladderAlloc(d), "on_demand_equivalent_usd_per_hour")
+			delete(ladderAlloc(d), "rate")
+		})
+		_, err := runLadderCmd(t, "plan", "--input-json", p, "--format", "json")
+		require.NoError(t, err)
+	})
 	t.Run("zero on-demand and rate one are accepted", func(t *testing.T) {
 		p := writePatchedLadderInput(t, func(d map[string]any) {
 			ladderAlloc(d)["on_demand_equivalent_usd_per_hour"] = "0"
