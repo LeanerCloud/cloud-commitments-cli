@@ -9,9 +9,9 @@ This section documents the full CLI surface of the `cudly` binary. The Makefile 
 - **archera-line-items** - [discover vendor line-item UUIDs](archera-line-items.md)
 - **archera-recommendation-quote** - [read-only quote for one recommendation](archera-recommendation-quote.md)
 - **archera-catalog-quote** - [read-only Beta catalog quote for an EC2 RI shape](archera-catalog-quote.md)
-- **ladder plan** - build and validate a commitment ladder plan from JSON input (`--input-json`, `--format table|json`)
+- **ladder plan** - [build and validate a commitment ladder plan from JSON input](ladder.md) (`--input-json`, `--format table|json`)
 - **platform-plan** - [inspect a saved platform plan](platform-plan.md)
-- **platform-ladder** - inspect saved platform ladder `configs`, `runs`, `run <id>`, and `tranches` over `/api/ladder/*`
+- **platform-ladder** - [inspect saved platform ladder](platform-ladder.md) `configs`, `runs`, `run <id>`, and `tranches` over `/api/ladder/*`
 
 ## Topic pages
 
