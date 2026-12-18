@@ -34,7 +34,7 @@ against the run limits and the `max_actions_per_run` cap. Only the check against
 - `tranches`: required. Holds `tranches` and `holds`.
 
 Every rational is a decimal or fraction string such as `"1.25"` or `"5/4"`,
-including tranche amounts and rates. A rational has at most 64 characters, an
+including tranche amounts and rates. A rational has at most 64 characters and an
 exponent of at most 3 digits. The empty string, whitespace, `0x`, `0b` and `0o`
 prefixes, `_` separators and fractions whose sides are not integers (such as
 `"1.5/2"`) are rejected, so an explicit `"commitment_rate": ""` fails. JSON
