@@ -35,7 +35,9 @@ against the run limits and the `max_actions_per_run` cap. Only the check against
 
 Every rational is a decimal or fraction string such as `"1.25"` or `"5/4"`,
 including tranche amounts and rates. A rational has at most 64 characters, an
-exponent of at most 3 digits, and no `0x` prefix or `_` separators. JSON
+exponent of at most 3 digits. The empty string, whitespace, `0x`, `0b` and `0o`
+prefixes, `_` separators and fractions whose sides are not integers (such as
+`"1.5/2"`) are rejected, so an explicit `"commitment_rate": ""` fails. JSON
 numbers are not accepted for these fields.
 
 ### Allocations
@@ -60,8 +62,9 @@ Entries in `result.reshapes`, `result.holds` and `tranches.holds` carry
 ### Tranches
 
 Each entry in `tranches.tranches` has `id`, `run_id`, `step_index`, `layer`,
-`family`, `term`, `payment_option`, `amount_usd_per_hour` and the optional
-`commitment_rate`. In addition:
+`family`, `term`, `payment_option`, `amount_usd_per_hour` (required; an empty
+value fails with `plan_input: tranches.tranches[0].amount_usd_per_hour is
+required`) and the optional `commitment_rate`. In addition:
 
 - `fire_after` is an RFC3339 timestamp, required.
 - `fired_at` is an optional RFC3339 timestamp.

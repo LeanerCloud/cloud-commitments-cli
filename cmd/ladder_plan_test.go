@@ -114,7 +114,7 @@ func TestLadderPlanConfigScopeAndBaselineValidation(t *testing.T) {
 		{"negative buffer", "buffer_fraction", func(d map[string]any) { d["config"].(map[string]any)["buffer_fraction"] = -0.1 }},
 		{"buffer >= 1", "buffer_fraction", func(d map[string]any) { d["config"].(map[string]any)["buffer_fraction"] = 1.0 }},
 		{"negative max_hourly", "max_hourly_commit_per_run", func(d map[string]any) { d["config"].(map[string]any)["max_hourly_commit_per_run"] = -1.0 }},
-		{"negative target", "plan_input: target_usd_per_hour", func(d map[string]any) {
+		{"negative target", "plan_input: target_usd_per_hour must be >= 0, got -1", func(d map[string]any) {
 			d["plan_input"].(map[string]any)["target_usd_per_hour"] = "-1"
 		}},
 		{"old target key", `unknown field "target"`, func(d map[string]any) {
@@ -158,7 +158,13 @@ func TestLadderPlanConfigScopeAndBaselineValidation(t *testing.T) {
 		})
 	}
 
-	t.Run("non-finite baseline and config floats", func(t *testing.T) {
+	t.Run("plan_input prefix is applied once", func(t *testing.T) {
+		p := writePatched(t, func(d map[string]any) { d["plan_input"].(map[string]any)["target_usd_per_hour"] = "-1" })
+		_, err := runLadderCmd(t, "plan", "--input-json", p, "--format", "json")
+		require.EqualError(t, err, "plan_input: target_usd_per_hour must be >= 0, got -1")
+	})
+
+	t.Run("non-finite config floats fail validation", func(t *testing.T) {
 		for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
 			cfg := &ladder.LadderConfig{
 				Scope: ladder.Scope{Provider: "aws", AccountID: "acct-test"},
