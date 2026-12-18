@@ -95,11 +95,11 @@ func archeraListingRowDTO(row *insurance.LineItem, key string) (archeraListingRo
 		value := text(*s)
 		return &value
 	}
-	sel, err := archeraMoney(row.SelectedCommitment)
+	sel, err := insurance.Decimal(row.SelectedCommitment)
 	if err != nil || sel == nil {
 		return archeraListingRow{}, errors.New("line-item selected commitment has no exact decimal representation")
 	}
-	dur, err := archeraMoney(row.Offer.DurationSeconds)
+	dur, err := insurance.Decimal(row.Offer.DurationSeconds)
 	if err != nil {
 		return archeraListingRow{}, errors.New("line-item duration has no exact decimal representation")
 	}

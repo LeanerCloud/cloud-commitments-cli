@@ -384,8 +384,8 @@ func platformLadderSanitizeStrings(v reflect.Value) {
 }
 
 func sanitizeRawJSONField(v reflect.Value) {
-	raw, ok := v.Interface().(json.RawMessage)
-	if !ok || len(raw) == 0 {
+	raw := json.RawMessage(v.Bytes())
+	if len(raw) == 0 {
 		return
 	}
 	var decoded any

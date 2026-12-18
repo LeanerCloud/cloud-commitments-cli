@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -199,4 +200,17 @@ func TestArcheraRunDoesNotLogKey(t *testing.T) {
 	_, _, _ = runArchera(t, fullEnv())
 	assertArcheraLogSinksReceiveMarkers(t, sinks)
 	assert.NotContains(t, sinks.all(), archeraTestKey)
+}
+
+func TestArcheraMaskComparisonStringsWithholdsSeparatedKey(t *testing.T) {
+	k := archeraTestKey
+	out := struct{ Exact, Spread, Clean string }{
+		Exact:  "x" + k + "y",
+		Spread: k[:5] + "-" + k[5:],
+		Clean:  "harmless",
+	}
+	archeraMaskComparisonStrings(reflect.ValueOf(&out).Elem(), k)
+	assert.Equal(t, "x[redacted]y", out.Exact)
+	assert.Equal(t, archeraWithheld, out.Spread)
+	assert.Equal(t, "harmless", out.Clean)
 }

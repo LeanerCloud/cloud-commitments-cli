@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"reflect"
 	"strings"
 	"unicode"
@@ -45,17 +44,6 @@ func archeraSanitizeN(s string, maxBytes int) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-// archeraMoney renders an exact decimal via insurance.Decimal and fails loud
-// with insurance.ErrUnrepresentable when r has no finite decimal form. nil is
-// unknown and returns nil so JSON gets null.
-func archeraMoney(r *big.Rat) (*string, error) {
-	return insurance.Decimal(r)
-}
-
-func buildArcheraDTO(c *insurance.Comparison, plan *insurance.Plan) (*insurance.ComparisonDTO, error) {
-	return insurance.BuildComparisonWithPlan(c, plan)
 }
 
 func archeraMaskComparisonStrings(v reflect.Value, key string) {

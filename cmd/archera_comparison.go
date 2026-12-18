@@ -108,7 +108,7 @@ func runArcheraComparison(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return archeraSafeError(err, key)
 	}
-	dto, err := buildArcheraDTO(comparison, plan)
+	dto, err := insurance.BuildComparisonWithPlan(comparison, plan)
 	if err != nil {
 		return archeraSafeError(err, key)
 	}
