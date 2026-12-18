@@ -177,3 +177,71 @@ func TestLadderPlanConfigScopeAndBaselineValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestLadderPlanInputFileGaps(t *testing.T) {
+	raw, err := os.ReadFile("testdata/ladder_plan_input.json")
+	require.NoError(t, err)
+	write := func(t *testing.T, body []byte) string {
+		t.Helper()
+		p := filepath.Join(t.TempDir(), "in.json")
+		require.NoError(t, os.WriteFile(p, body, 0o600))
+		return p
+	}
+	padTo := func(n int) []byte {
+		body := bytes.TrimRight(raw, " \n\t")
+		require.LessOrEqual(t, len(body), n)
+		return append(append([]byte{}, body...), bytes.Repeat([]byte(" "), n-len(body))...)
+	}
+
+	t.Run("trailing data after the document is rejected", func(t *testing.T) {
+		for name, tail := range map[string]string{"second document": `{}`, "garbage": `x`} {
+			t.Run(name, func(t *testing.T) {
+				body := append(append([]byte{}, bytes.TrimRight(raw, "\n")...), []byte("\n"+tail)...)
+				_, err := runLadderCmd(t, "plan", "--input-json", write(t, body), "--format", "json")
+				require.EqualError(t, err, "invalid --input-json: unexpected trailing data")
+			})
+		}
+	})
+
+	t.Run("file of exactly 1 MiB is read", func(t *testing.T) {
+		out, err := runLadderCmd(t, "plan", "--input-json", write(t, padTo(1<<20)), "--format", "json")
+		require.NoError(t, err)
+		assert.JSONEq(t, string(laddertest.PlanSummaryDTOGolden), out)
+	})
+
+	t.Run("file of 1 MiB plus one byte is rejected", func(t *testing.T) {
+		_, err := runLadderCmd(t, "plan", "--input-json", write(t, padTo(1<<20+1)), "--format", "json")
+		require.EqualError(t, err, "--input-json could not be read within the 1 MiB limit")
+	})
+
+	t.Run("directory is rejected", func(t *testing.T) {
+		_, err := runLadderCmd(t, "plan", "--input-json", t.TempDir())
+		require.EqualError(t, err, "--input-json must be a file, not a directory")
+	})
+}
+
+func TestLadderPlanReportsPlanInputBeforeConfigError(t *testing.T) {
+	raw, err := os.ReadFile("testdata/ladder_plan_input.json")
+	require.NoError(t, err)
+	run := func(t *testing.T, badPlanInput, badConfig bool) error {
+		t.Helper()
+		var doc map[string]any
+		require.NoError(t, json.Unmarshal(raw, &doc))
+		if badPlanInput {
+			doc["plan_input"].(map[string]any)["target_usd_per_hour"] = "-1"
+		}
+		if badConfig {
+			delete(doc["config"].(map[string]any), "mode")
+		}
+		body, mErr := json.Marshal(doc)
+		require.NoError(t, mErr)
+		p := filepath.Join(t.TempDir(), "in.json")
+		require.NoError(t, os.WriteFile(p, body, 0o600))
+		_, rErr := runLadderCmd(t, "plan", "--input-json", p, "--format", "json")
+		return rErr
+	}
+
+	require.EqualError(t, run(t, true, true), "plan_input: target_usd_per_hour must be >= 0, got -1")
+	require.EqualError(t, run(t, true, false), "plan_input: target_usd_per_hour must be >= 0, got -1")
+	require.EqualError(t, run(t, false, true), "config: mode: unknown ladder mode \"\"")
+}
