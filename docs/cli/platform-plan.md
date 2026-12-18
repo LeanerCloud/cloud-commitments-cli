@@ -14,7 +14,8 @@ Archera, inbound server and provider credentials are never fallback values.
 
 The command makes one GET `/api/plans/<id>` with `X-API-Key`, never a purchase
 or modification. Help and invalid arguments/configuration make no request.
-Redirects are refused and responses are bounded to 1 MiB. The request and
+Redirects are refused and responses are bounded to 1 MiB, or to the
+byte count in `CUDLY_PLATFORM_MAX_RESPONSE_BYTES` (1024 to 33554432). The request and
 operation context use a 30-second deadline, shortened by an earlier caller
 deadline, with cancellation checked before publication. A blocking stdout
 write cannot be interrupted by this context.

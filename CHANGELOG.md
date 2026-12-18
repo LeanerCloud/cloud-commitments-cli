@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `platform-ladder` command (`configs`, `runs`, `run <id>`, `tranches`):
   read-only inspection of platform `/api/ladder/*` endpoints using
   `CUDLY_PLATFORM_URL` and `CUDLY_PLATFORM_USER_API_KEY`.
+- `CUDLY_PLATFORM_MAX_RESPONSE_BYTES` raises the platform response size limit
+  (default 1 MiB, range 1024 to 33554432) for `platform-plan` and
+  `platform-ladder`.
 - `archera-comparison` command: a read-only, default-off comparison of an
   Archera commitment plan (table or JSON). See `docs/cli/archera-comparison.md`
   (#2156). Now converges JSON output onto `insurance.ComparisonDTO`, fetches

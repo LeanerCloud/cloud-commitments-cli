@@ -112,6 +112,32 @@ func platformPlanSettings() (*url.URL, insurance.Secret, error) {
 	return origin, key, nil
 }
 
+const (
+	platformResponseLimitEnv     = "CUDLY_PLATFORM_MAX_RESPONSE_BYTES"
+	platformResponseLimitDefault = 1 << 20
+	platformResponseLimitMin     = 1024
+	platformResponseLimitMax     = 32 << 20
+)
+
+// platformMaxResponseBytes reads the limit per call so every caller shares one rule.
+func platformMaxResponseBytes() (int, error) {
+	raw := strings.TrimSpace(os.Getenv(platformResponseLimitEnv))
+	if raw == "" {
+		return platformResponseLimitDefault, nil
+	}
+	invalid := fmt.Errorf("%s must be a whole number of bytes between %d and %d", platformResponseLimitEnv, platformResponseLimitMin, platformResponseLimitMax)
+	for _, r := range raw {
+		if r < '0' || r > '9' {
+			return 0, invalid
+		}
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < platformResponseLimitMin || n > platformResponseLimitMax {
+		return 0, invalid
+	}
+	return n, nil
+}
+
 func fetchPlatformPlan(ctx context.Context, origin *url.URL, id string, key insurance.Secret) (platformPlanSummary, error) {
 	body, err := platformFetchBytes(ctx, origin, "/api/plans/"+id, nil, key, "platform plan")
 	if err != nil {
@@ -122,6 +148,10 @@ func fetchPlatformPlan(ctx context.Context, origin *url.URL, id string, key insu
 
 func platformFetchBytes(ctx context.Context, origin *url.URL, path string, query url.Values, key insurance.Secret, label string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	maxBody, err := platformMaxResponseBytes()
+	if err != nil {
 		return nil, err
 	}
 	target := *origin
@@ -150,10 +180,12 @@ func platformFetchBytes(ctx context.Context, origin *url.URL, path string, query
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, platformStatusError(label, response.StatusCode)
 	}
-	const maxBody = 1 << 20
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxBody+1))
-	if err != nil || len(body) > maxBody {
-		return nil, fmt.Errorf("%s response could not be read within the size limit", label)
+	body, err := io.ReadAll(io.LimitReader(response.Body, int64(maxBody)+1))
+	if err != nil {
+		return nil, fmt.Errorf("%s response could not be read", label)
+	}
+	if len(body) > maxBody {
+		return nil, fmt.Errorf("%s response exceeds the %d byte limit; raise %s (at most %d)", label, maxBody, platformResponseLimitEnv, platformResponseLimitMax)
 	}
 	return body, nil
 }

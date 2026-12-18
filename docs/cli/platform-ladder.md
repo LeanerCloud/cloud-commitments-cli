@@ -27,9 +27,15 @@ variables. There are no credential flags.
   key, sent as the `X-API-Key` header. The command fails if it is unset or
   contains characters outside printable ASCII. Do not use an infrastructure
   admin key.
+- `CUDLY_PLATFORM_MAX_RESPONSE_BYTES` (optional): the largest response body the
+  CLI reads, in bytes. The default is 1048576 (1 MiB). Set a base-10 whole
+  number from 1024 to 33554432 (32 MiB); any other value fails before a request
+  is made; leading zeros are allowed. The limit applies to each response
+  separately, so a paginated timeline is read page by page. Raise it when a command fails with "response exceeds the ... byte
+  limit", for example for a scope with many tranches.
 
 The server enforces permissions and account scope. Redirects are refused,
-each response is limited to 1 MiB, and the whole command runs under a
+each response is limited to 1 MiB by default, and the whole command runs under a
 30-second deadline.
 
 ## Selecting an account and provider
@@ -53,7 +59,7 @@ combines the pages into one result, up to 20 pages. It fails if the server
 returns an invalid cursor, repeats a cursor that did not advance, or exceeds
 the page limit. The platform currently reads the whole scope from one snapshot
 and sets no `next_cursor` for either `runs` or `tranches`, so in practice each
-command makes one request and the 1 MiB response limit applies to the entire
+command makes one request and the response limit applies to the entire
 result.
 
 ## Output
