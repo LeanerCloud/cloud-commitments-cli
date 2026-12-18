@@ -5,7 +5,7 @@ validates a commitment ladder plan from a local JSON file. It is offline and
 read-only: it makes no network call, reads no credentials and performs no
 purchase. The default format is table.
 
-The input file must be a regular file of at most 1 MiB. Unknown fields and
+The input file must be a file, not a directory, of at most 1 MiB. Unknown fields and
 trailing data after the JSON document are rejected. The file has two required
 top-level objects, `config` and `plan_input`.
 
@@ -16,8 +16,9 @@ top-level objects, `config` and `plan_input`.
 `target_coverage_pct`, `buffer_fraction`, `baseline_percentile`,
 `lookback_days`, `max_actions_per_run` and `buffer_utilization_threshold_pct`.
 The pkg/ladder configuration validator checks the values, and errors are
-prefixed with `config:`. When `max_hourly_commit_per_run` is set, the finished
-plan is also checked against it.
+prefixed with `config:`. The finished plan is then always validated and checked
+against the run limits and the `max_actions_per_run` cap. Only the check against
+`max_hourly_commit_per_run` depends on that field being set.
 
 ## plan_input
 
@@ -26,7 +27,7 @@ plan is also checked against it.
 - `target`: optional decimal string, must be 0 or greater.
 - `baseline`: `basis`, `lookback_days` (0 or greater), `percentile` (finite,
   0 to 100), and the optional decimal strings `low_water_usd_per_hour` and
-  `stable_usd_per_hour`, plus `stable_usd_per_hour_by_family` (family key to
+  `stable_usd_per_hour` (each finite and 0 or greater), plus `stable_usd_per_hour_by_family` (family key to
   decimal string, each value 0 or greater, no empty keys).
 - `result`: required. Holds `net_existing_usd_per_hour` (optional, 0 or
   greater), `allocations`, `reshapes` and `holds`.

@@ -51,9 +51,10 @@ each response is limited to 1 MiB, and the whole command runs under a
 The two flags must be given together. The CLI follows `next_cursor` itself and
 combines the pages into one result, up to 20 pages. It fails if the server
 returns an invalid cursor, repeats a cursor that did not advance, or exceeds
-the page limit. The tranche timeline currently returns a whole-scope snapshot
-without a `next_cursor`, so in practice one request is made and the 1 MiB
-response limit applies to the entire history.
+the page limit. The platform currently reads the whole scope from one snapshot
+and sets no `next_cursor` for either `runs` or `tranches`, so in practice each
+command makes one request and the 1 MiB response limit applies to the entire
+result.
 
 ## Output
 
