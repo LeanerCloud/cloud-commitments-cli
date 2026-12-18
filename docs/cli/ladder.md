@@ -24,17 +24,19 @@ against the run limits and the `max_actions_per_run` cap. Only the check against
 
 - `scope`: must equal `config.scope`, otherwise the command fails.
 - `now`: RFC3339 timestamp, required.
-- `target`: optional decimal string, must be 0 or greater.
+- `target_usd_per_hour`: optional decimal string, must be 0 or greater.
 - `baseline`: `basis`, `lookback_days` (0 or greater), `percentile` (finite,
   0 to 100), and the optional decimal strings `low_water_usd_per_hour` and
   `stable_usd_per_hour` (each finite and 0 or greater), plus `stable_usd_per_hour_by_family` (family key to
-  decimal string, each value 0 or greater, no empty keys).
-- `result`: required. Holds `net_existing_usd_per_hour` (optional, 0 or
+  decimal string, each value 0 or greater, no blank keys).
+- `result`: required. Holds `net_existing_usd_per_hour` (required, 0 or
   greater), `allocations`, `reshapes` and `holds`.
 - `tranches`: required. Holds `tranches` and `holds`.
 
-Every rational is a decimal or fraction string such as `"1.25"` or `"5/4"`.
-JSON numbers are not accepted for these fields.
+Every rational is a decimal or fraction string such as `"1.25"` or `"5/4"`,
+including tranche amounts and rates. A rational has at most 64 characters, an
+exponent of at most 3 digits, and no `0x` prefix or `_` separators. JSON
+numbers are not accepted for these fields.
 
 ### Allocations
 
@@ -47,7 +49,7 @@ Each entry in `result.allocations` has `layer`, `family`, `rationale`,
 | `on_demand_equivalent_usd_per_hour` | Optional, 0 or greater |
 | `rate` | Optional, greater than 0 and at most 1 |
 
-Errors name the entry, for example `allocations[2].rate must be in (0, 1]`.
+Errors name the entry, for example `plan_input: result.allocations[2].rate must be in (0, 1]`.
 
 ### Reshapes and holds
 

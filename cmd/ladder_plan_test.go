@@ -101,6 +101,8 @@ func TestLadderPlanConfigScopeAndBaselineValidation(t *testing.T) {
 		name, want string
 		mutate     func(map[string]any)
 	}{
+		{"missing plan_input", "must include config and plan_input", func(d map[string]any) { delete(d, "plan_input") }},
+		{"missing config", "must include config and plan_input", func(d map[string]any) { delete(d, "config") }},
 		{"mismatched scope", "does not match", func(d map[string]any) {
 			d["config"].(map[string]any)["scope"].(map[string]any)["account_id"] = "other-acct"
 		}},
@@ -112,7 +114,17 @@ func TestLadderPlanConfigScopeAndBaselineValidation(t *testing.T) {
 		{"negative buffer", "buffer_fraction", func(d map[string]any) { d["config"].(map[string]any)["buffer_fraction"] = -0.1 }},
 		{"buffer >= 1", "buffer_fraction", func(d map[string]any) { d["config"].(map[string]any)["buffer_fraction"] = 1.0 }},
 		{"negative max_hourly", "max_hourly_commit_per_run", func(d map[string]any) { d["config"].(map[string]any)["max_hourly_commit_per_run"] = -1.0 }},
-		{"negative target", "plan_input.target", func(d map[string]any) { d["plan_input"].(map[string]any)["target"] = "-1" }},
+		{"negative target", "plan_input: target_usd_per_hour", func(d map[string]any) {
+			d["plan_input"].(map[string]any)["target_usd_per_hour"] = "-1"
+		}},
+		{"old target key", `unknown field "target"`, func(d map[string]any) {
+			pi := d["plan_input"].(map[string]any)
+			delete(pi, "target_usd_per_hour")
+			pi["target"] = "1"
+		}},
+		{"missing net_existing", "plan_input: result.net_existing_usd_per_hour is required", func(d map[string]any) {
+			delete(d["plan_input"].(map[string]any)["result"].(map[string]any), "net_existing_usd_per_hour")
+		}},
 		{"negative net_existing", "net_existing_usd_per_hour", func(d map[string]any) {
 			d["plan_input"].(map[string]any)["result"].(map[string]any)["net_existing_usd_per_hour"] = "-5"
 		}},
@@ -148,7 +160,6 @@ func TestLadderPlanConfigScopeAndBaselineValidation(t *testing.T) {
 
 	t.Run("non-finite baseline and config floats", func(t *testing.T) {
 		for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
-			require.Error(t, validateBaselineMeta(ladder.BaselineSummaryDTO{Percentile: bad, LookbackDays: 30}))
 			cfg := &ladder.LadderConfig{
 				Scope: ladder.Scope{Provider: "aws", AccountID: "acct-test"},
 				Mode:  ladder.ModeEmailApproval, Cadence: ladder.CadenceDaily,

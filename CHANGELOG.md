@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   live verification). See `docs/cli/archera-catalog-quote.md`.
 - `ladder plan` command: offline commitment ladder planning and run-cap
   validation over `pkg/ladder` (`--input-json`, `--format table|json`),
-  emitting canonical `PlanSummaryDTO`.
+  emitting canonical `PlanSummaryDTO`. The plan input key is
+  `target_usd_per_hour`.
 - `platform-ladder` command (`configs`, `runs`, `run <id>`, `tranches`):
   read-only inspection of platform `/api/ladder/*` endpoints using
   `CUDLY_PLATFORM_URL` and `CUDLY_PLATFORM_USER_API_KEY`.

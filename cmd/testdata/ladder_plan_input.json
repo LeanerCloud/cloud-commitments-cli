@@ -14,7 +14,7 @@
   "plan_input": {
     "scope": {"provider": "aws", "account_id": "acct-test"},
     "now": "2026-11-12T10:00:00Z",
-    "target": "100",
+    "target_usd_per_hour": "100",
     "baseline": {"low_water_usd_per_hour": "100", "lookback_days": 30, "percentile": 5},
     "result": {
       "net_existing_usd_per_hour": "60",
